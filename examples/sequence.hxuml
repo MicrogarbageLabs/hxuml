@@ -1,0 +1,23 @@
+hxuml 1
+title "Checkout"
+diagram sequence
+
+node Shopper actor
+node Web lifeline "Web app"
+node Orders lifeline "Order service"
+node Pay lifeline "Payment gateway"
+node DB database "Orders DB"
+
+edge Shopper -> Web "Checkout" id m1
+edge Web => Orders "createOrder(cart)" id m2
+edge Orders => DB "INSERT order" id m3
+edge DB ..> Orders "order id" id m4
+edge Orders => Pay "charge(card, total)" id m5
+edge Pay ..> Orders "approved" id m6
+edge Orders -> Orders "mark paid" id m7
+edge Pay ..> Orders "declined" id m8 else "[card declined]"
+edge Orders -> Orders "mark failed" id m9
+edge Orders ..> Web "result" id m10
+edge Web ..> Shopper "confirmation page" id m11
+
+node Alt frame "alt [approved]" span m5 m9

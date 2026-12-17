@@ -1,0 +1,28 @@
+hxuml 1
+title "Handle a support ticket"
+diagram activity
+
+node S start
+node Receive action "Receive ticket"
+node Triage action "Triage"
+node Known choice
+node Answer action "Send known answer"
+node Split fork
+node Investigate action "Investigate"
+node Notify action "Notify customer"
+node Join fork
+node Close action "Close ticket"
+node E end
+
+edge S -> Receive
+edge Receive -> Triage
+edge Triage -> Known
+edge Known -> Answer "[known issue]"
+edge Known -> Split "[new issue]"
+edge Split -> Investigate
+edge Split -> Notify
+edge Investigate -> Join
+edge Notify -> Join
+edge Join -> Close
+edge Answer -> Close
+edge Close -> E

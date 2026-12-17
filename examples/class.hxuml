@@ -1,0 +1,46 @@
+hxuml 1
+title "Online shop: domain model"
+diagram class
+
+node Customer class
+| - id: UUID
+| - name: String
+| - email: String
+|--
+| + placeOrder(cart: Cart): Order
+
+node Order class
+| - number: String
+| - placed: DateTime
+| - status: OrderStatus
+|--
+| + total(): Money
+| + cancel()
+
+node OrderLine class
+| - quantity: int
+| - price: Money
+
+node Product class
+| - sku: String
+| - name: String
+| - price: Money
+
+node OrderStatus enum
+| PLACED
+| PAID
+| SHIPPED
+| CANCELLED
+
+node Payable interface
+|--
+| + pay(method: PaymentMethod)
+
+node Note1 note "Totals include tax."
+
+edge Customer -> Order "places" tail "1" head "0..*"
+edge Order *-- OrderLine tail "1" head "1..*"
+edge OrderLine -> Product tail "*" head "1"
+edge Order ..|> Payable
+edge Order ..> OrderStatus
+edge Note1 .. Order

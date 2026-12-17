@@ -1,0 +1,20 @@
+hxuml 1
+title "Library"
+diagram usecase
+layout right
+
+node Member actor
+node Librarian actor
+node Sys boundary "Library system"
+node Borrow usecase "Borrow a book" in Sys
+node Return usecase "Return a book" in Sys
+node Search usecase "Search catalogue" in Sys
+node Fine usecase "Pay a fine" in Sys
+node Manage usecase "Manage catalogue" in Sys
+
+edge Member -- Borrow
+edge Member -- Return
+edge Member -- Fine
+edge Librarian -- Manage
+edge Borrow ..> Search "<<include>>"
+edge Fine ..> Return "<<extend>>"

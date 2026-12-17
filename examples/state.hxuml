@@ -1,0 +1,21 @@
+hxuml 1
+title "Order lifecycle"
+diagram state
+
+node Start start
+node Placed state
+| entry / reserve stock
+node Paid state
+node Shipped state
+| do / track parcel
+node Cancelled state
+| entry / release stock
+node Done end
+
+edge Start -> Placed
+edge Placed -> Paid "payment received"
+edge Placed -> Cancelled "timeout [30 min]"
+edge Paid -> Shipped "dispatched"
+edge Paid -> Cancelled "refund requested"
+edge Shipped -> Done
+edge Cancelled -> Done

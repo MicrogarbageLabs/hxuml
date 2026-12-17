@@ -1,0 +1,27 @@
+hxuml 1
+title "Shop: system architecture"
+diagram architecture
+layout right
+
+node User actor "Customer"
+node Cloud cloud "AWS eu-west-1"
+node Edge component "CDN + WAF" in Cloud
+node API component "API gateway" in Cloud
+node Svc rect "Services (ECS)" in Cloud
+node Orders component "Order service" in Svc
+node Catalog component "Catalogue service" in Svc
+node Payments component "Payment service" in Svc
+node Bus queue "Event bus" in Cloud
+node OrdersDB database "Orders (Postgres)" in Cloud
+node CatalogDB database "Catalogue (DynamoDB)" in Cloud
+node Stripe component "Stripe" stereo "external"
+
+edge User -> Edge "HTTPS"
+edge Edge -> API
+edge API -> Orders "REST"
+edge API -> Catalog "REST"
+edge Orders -> OrdersDB "SQL"
+edge Catalog -> CatalogDB
+edge Orders -> Bus "OrderPlaced"
+edge Bus -> Payments
+edge Payments <-> Stripe "API"

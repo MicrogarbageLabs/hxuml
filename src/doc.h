@@ -1,0 +1,116 @@
+/* doc.h -- a diagram: nodes (shapes) and edges (connectors), and the .hxuml
+ * text format they are read from and written to. "ROBOTS READ THIS.txt"
+ * describes the format; this is the code that defines it. No UI here. */
+#ifndef HXUML_DOC_H
+#define HXUML_DOC_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum {
+    /* structure */
+    SH_CLASS, SH_INTERFACE, SH_ENUM, SH_OBJECT, SH_PACKAGE, SH_NOTE,
+    /* use cases */
+    SH_ACTOR, SH_USECASE, SH_BOUNDARY,
+    /* behaviour: sequence, state, activity */
+    SH_LIFELINE, SH_FRAME, SH_STATE, SH_START, SH_END, SH_CHOICE, SH_FORK, SH_ACTION,
+    /* architecture, components, deployment */
+    SH_COMPONENT, SH_NODE, SH_DATABASE, SH_QUEUE, SH_CLOUD, SH_ARTIFACT,
+    /* plain */
+    SH_RECT, SH_ELLIPSE, SH_TEXT,
+    SH_COUNT
+};
+
+typedef struct {
+    const char *name;        /* as written in the file */
+    const char *title;       /* as shown in the palette */
+    const char *family;      /* palette group */
+    int         container;   /* draws its label at the top when it holds others */
+    int         unlabelled;  /* no label unless one is given (start, end, choice, fork) */
+} shape_info;
+extern const shape_info SHAPES[SH_COUNT];
+int shape_by_name(const char *name);           /* -1 if unknown */
+
+enum {
+    AR_ASSOC,    /* --    a plain solid line: association, link, use-case participation */
+    AR_NAV,      /* ->    solid, open arrowhead: navigable association, transition, flow, async message */
+    AR_SYNC,     /* =>    solid, filled arrowhead: synchronous call */
+    AR_BOTH,     /* <->   solid, open arrowheads at both ends */
+    AR_DEP,      /* ..>   dashed, open arrowhead: dependency, return message, <<include>>/<<extend>> */
+    AR_DASH,     /* ..    dashed, no heads: note anchor */
+    AR_INHERIT,  /* -|>   solid, hollow triangle at `to`: generalization (from is the child) */
+    AR_REALIZE,  /* ..|>  dashed, hollow triangle at `to`: realization / implements */
+    AR_AGGREG,   /* o--   hollow diamond at `from` (the whole) */
+    AR_COMPOSE,  /* *--   filled diamond at `from` (the whole) */
+    AR_COUNT
+};
+extern const char *const ARROW_TOKEN[AR_COUNT];
+extern const char *const ARROW_TITLE[AR_COUNT];
+int arrow_dashed(int arrow);
+
+enum { DIR_DOWN, DIR_RIGHT };
+
+typedef struct {
+    char    *id;             /* unique: letters, digits, _ . - */
+    int      shape;
+    char    *label;          /* shown name ("" for none) */
+    char    *stereo;         /* stereotype without the guillemets, "" for none */
+    char    *body;           /* lines joined by \n; a line "--" separates compartments */
+    float    x, y, w, h;     /* absolute diagram units (1 = 1/96 inch at 100%) */
+    int      has_pos, has_size;
+    int      parent;         /* index of the container node, -1 for none */
+    uint32_t fill, line, text;   /* 0xAARRGGBB; 0 = the shape's default */
+    char    *span_a, *span_b;    /* frame over sequence messages: first and last message ids ("" none) */
+} node;
+
+typedef struct {
+    char    *id;             /* optional, "" if none */
+    int      from, to;       /* node indices */
+    int      arrow;
+    char    *label, *head, *tail;  /* head: near `to` (multiplicity, role), tail: near `from` */
+    int      ortho;          /* right-angle route instead of straight */
+    float    y;              /* sequence message: its height */
+    int      has_y;
+    uint32_t line;
+    char    *divider;        /* sequence message: an "else" divider above it in its frame, with this guard */
+} edge;
+
+typedef struct {
+    char *title;
+    char *kind;              /* a hint: class, sequence, state, activity, usecase, component, deployment, architecture, ... */
+    int   dir;               /* auto-layout direction */
+    node *nodes; int nn, cn;
+    edge *edges; int ne, ce;
+} doc;
+
+void doc_init(doc *d);
+void doc_free(doc *d);       /* frees it; doc_init before using it again */
+
+/* Parse .hxuml text into an empty doc. Lenient: what parses is kept.
+ * Returns the number of problems; the first few go to err as
+ * "line N: ...\n" lines. */
+int  doc_parse(doc *d, const char *text, char *err, size_t errn);
+/* Text for the whole doc, or only the nodes with sel[i] set (and the
+ * edges between them). Free the result. */
+char *doc_write(const doc *d, const char *sel);
+
+int   doc_find(const doc *d, const char *id);            /* -1 if none */
+char *doc_unique_id(const doc *d, const char *base);     /* base, or base2, base3 ... */
+int   doc_add_node(doc *d, const char *id, int shape);   /* id NULL: made from the shape */
+void  doc_del_node(doc *d, int i);                       /* and its edges; its children move up */
+int   doc_add_edge(doc *d, int from, int to, int arrow);
+void  doc_del_edge(doc *d, int i);
+void  doc_set(char **slot, const char *s);               /* replace a string field */
+int   doc_depth(const doc *d, int i);                    /* 0 for top level */
+int   doc_is_inside(const doc *d, int i, int ancestor);  /* i is ancestor or within it */
+int   doc_has_children(const doc *d, int i);
+void  doc_move(doc *d, int i, float dx, float dy);       /* with everything inside it */
+/* Merge src into d (ids renamed when taken); returns the first new node's index. */
+int   doc_merge(doc *d, const doc *src);
+int   doc_find_edge(const doc *d, const char *id);       /* by its id, -1 if none */
+
+/* colours: "#RRGGBB", "#RGB" or a few names; 0 if not one */
+uint32_t parse_color(const char *s);
+int      valid_id(const char *s);
+
+#endif

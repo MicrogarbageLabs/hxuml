@@ -1,0 +1,90 @@
+# hxui 2
+8 glide /side/palette 0.3 0.0628 2.613 0.3342 12 1
+25 text 4f
+26 text 72
+27 text 64
+28 text 65
+29 text 72
+30 key down 13 0 0 0
+31 key up 13 0 0 0
+32 text 2d
+33 text 20
+34 text 69
+35 text 64
+36 text 3a
+37 text 20
+38 text 69
+39 text 6e
+40 text 74
+41 key down 13 0 0 0
+42 key up 13 0 0 0
+43 text 2d
+44 text 2d
+45 key down 13 0 0 0
+46 key up 13 0 0 0
+47 text 2b
+48 text 20
+49 text 74
+50 text 6f
+51 text 74
+52 text 61
+53 text 6c
+54 text 28
+55 text 29
+56 text 3a
+57 text 20
+58 text 4d
+59 text 6f
+60 text 6e
+61 text 65
+62 text 79
+63 key down 13 0 2 0
+64 key up 13 0 2 0
+68 glide /side/palette 0.3 0.1029 4.495 0.3342 12 1
+85 text 50
+86 text 61
+87 text 79
+88 text 61
+89 text 62
+90 text 6c
+91 text 65
+92 key down 13 0 2 0
+93 key up 13 0 2 0
+97 down /view/canvas 0.3472 0.3342 1 0
+99 up /view/canvas 0.3472 0.3342 1 0
+103 glide /view/canvas 0.4479 0.3529 0.7581 0.3342 12 1
+119 wheel /side/palette 0.5 0.5 0 2400 0
+123 down /side/palette 0.5 0.8930 1 0
+125 up /side/palette 0.5 0.8930 1 0
+126 key down 1073742082 0 0 0
+127 key up 1073742082 0 0 0
+128 text 69
+129 text 6d
+130 text 70
+131 text 6c
+132 text 65
+133 text 6d
+134 text 65
+135 text 6e
+136 text 74
+137 text 73
+138 key down 13 0 0 0
+139 key up 13 0 0 0
+140 key down 115 0 2 0
+141 key up 115 0 2 0
+146 text 62
+147 text 75
+148 text 69
+149 text 6c
+150 text 64
+151 text 2f
+152 text 74
+153 text 31
+154 text 2e
+155 text 68
+156 text 78
+157 text 75
+158 text 6d
+159 text 6c
+160 key down 13 0 0 0
+161 key up 13 0 0 0

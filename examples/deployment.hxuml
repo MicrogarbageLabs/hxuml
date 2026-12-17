@@ -1,0 +1,15 @@
+hxuml 1
+title "Deployment"
+diagram deployment
+
+node Browser node "User device"
+node App artifact "app.js" in Browser
+node Web node "web-01" stereo "VM"
+node Nginx component "nginx" in Web
+node Api artifact "api.jar" in Web
+node DbHost node "db-01" stereo "VM"
+node Pg database "PostgreSQL 16" in DbHost
+
+edge App -> Nginx "HTTPS 443"
+edge Nginx -> Api "HTTP 8080"
+edge Api -> Pg "TCP 5432"

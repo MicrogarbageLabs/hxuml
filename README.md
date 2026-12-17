@@ -1,0 +1,83 @@
+# hxuml
+
+A UML and system-architecture diagram editor for Linux and Windows. It's drawn
+on the GPU with [hxui](../hxui) and has nothing locked away: saving, SVG and PNG
+export, and the command line all just work.
+
+![a class diagram](docs/class.png)
+
+- **Diagrams:** class, object, sequence (with `alt`/`loop`/`opt` fragments),
+  state machine, activity (with decisions and fork/join), use case, component,
+  deployment and system architecture. 26 shapes and 10 kinds of connector, and
+  any shape can go in any diagram.
+- **Plain-text files** (`.hxuml`) that read like a description, diff well in
+  git, and are easy for an AI to write. See [AGENTS.md](AGENTS.md).
+- **Automatic layout:** leave positions out and hxuml places everything.
+  Containers (packages, clouds, servers, boundaries) grow to fit what they hold.
+- **Export** to SVG and PNG from the editor or from the command line, with no
+  window needed (`hxuml --export out.svg in.hxuml`).
+- **Works with AI:** Help > Copy Format Guide copies AGENTS.md to paste into a
+  chat. Paste the answer onto the canvas with Ctrl+V. A file that changes on
+  disk (because an agent edited it) reloads by itself.
+- **Hardware acceleration:** hxui draws everything with OpenGL ES 2 on Linux and
+  desktop OpenGL 2+ on Windows, anti-aliased, and only when something changes.
+
+## Building
+
+hxui is a sibling checkout (`../hxui`), or set `HXUI=path`.
+
+```sh
+make                 # build/hxuml: the editor and command line (Linux, X11/XWayland)
+make win             # build/hxuml.exe (editor) and build/hxuml-cli.exe, cross-compiled with MinGW-w64
+make test            # headless tests under the address and undefined-behaviour sanitizers
+make test-gui        # the editor driven by a recorded session: drag in, type, connect, save (needs a display)
+make examples        # every example to build/examples/*.svg and *.png
+```
+
+On Windows under MSYS2 use `make win WIN_CC=gcc`. Nothing needs installing
+beyond a C compiler: X11, EGL, GL and opengl32.dll are loaded at run time.
+hxuml uses the system's fonts (DejaVu, Noto or Liberation on Linux, Segoe UI
+on Windows); `HXUML_FONT=file.ttf` overrides that.
+
+## Using the editor
+
+```sh
+build/hxuml examples/sequence.hxuml
+```
+
+| Do this | To |
+|---|---|
+| Drag a shape from the left onto the canvas (or click it) | add a node |
+| Double-click a node, or select it and press F2 or Enter | edit its text: the first line is the name, the rest are details, and a line `--` starts a new compartment. Ctrl+Enter or a click outside finishes, Esc cancels |
+| Drag the blue dot beside a node onto another node | connect them with the connector chosen at the bottom of the palette |
+| Drag the blue dot into empty space | make a new node of the same kind, connected |
+| Double-click a line | edit its label (`from: 1` / `to: 0..*` lines add multiplicities) |
+| Right-click | change a line's kind, reverse it, route it at right angles; change a node's colour or shape |
+| Drag a node into a package, cloud, server or boundary | put it inside; drag it out to take it out |
+| Drag a sequence message up or down | move it (the messages after it follow) |
+| Wheel, Shift+wheel, middle-drag or Space+drag | pan |
+| Ctrl+wheel, Ctrl+= / Ctrl+-, Ctrl+0, Ctrl+9 | zoom, actual size, fit |
+| Ctrl+L | lay everything out again |
+| Ctrl+C / Ctrl+V | copy and paste as `.hxuml` text, so you can paste between files or from an AI |
+| Ctrl+Z / Ctrl+Y, Ctrl+D, Delete, arrow keys | undo and redo, duplicate, delete, nudge (Shift: 10 at a time) |
+| Ctrl+S, Ctrl+E, Ctrl+Shift+E | save, export SVG, export PNG |
+
+Open and Save use the system's file dialog: the Windows one, or zenity or
+kdialog on Linux. Without either, the file name is asked for in the window.
+
+## The command line
+
+```sh
+hxuml --check diagram.hxuml              # problems, by line; exit 1 if any
+hxuml --export diagram.svg diagram.hxuml
+hxuml --export diagram.png diagram.hxuml --scale 3
+hxuml --layout diagram.hxuml             # positions filled in, to stdout
+cat diagram.hxuml | hxuml --export out.svg -
+```
+
+## Status
+
+Version 0.1. It works and is tested on Linux (X11) and with the Windows build
+under Wine; it hasn't been tried on a real Windows machine yet. Not done yet:
+activation bars on lifelines, edge bend points you drag by hand, rich text, and
+a macOS platform (hxui has none yet).
