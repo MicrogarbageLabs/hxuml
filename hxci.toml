@@ -1,0 +1,7 @@
+# hxci (https://github.com/MicrogarbageLabs/hxci): the test runner. make test
+# builds the tests and runs them through it. Tests run from this folder.
+temp = "build"
+
+[[binaries]]
+glob = "build/tests/run_tests*"
+depfiles = "build/tests/obj/**/*.d"

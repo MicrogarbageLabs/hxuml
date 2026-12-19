@@ -519,7 +519,9 @@ On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
   surfaces, events and GPU drawing through OpenGL ES 2 / desktop GL) and the C library.
 - **Build:** `make` (Linux, X11) gives `build/hxuml`. `make win` cross-compiles
   `build/hxuml.exe` and `build/hxuml-cli.exe` with MinGW-w64. `make test` runs
-  the headless tests under the address and undefined-behaviour sanitizers.
+  the headless tests under the address and undefined-behaviour sanitizers,
+  through [hxci](https://github.com/MicrogarbageLabs/hxci) (a sibling checkout
+  at `../hxci`, or `HXCI=path`); `make test-alone` runs them without it.
   `make test-tutorials` plays every tutorial and checks the diagram it leaves
   (about 1.5 minutes, needs a display). `make examples` exports every example. `make dist` builds the portable
   Linux and Windows folders (program, `fonts/`, docs, examples) in `build/dist/`. Set `HXUI=path` if hxui isn't at `../hxui`.
@@ -537,6 +539,21 @@ On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
   - `src/tutorial.c`: tutorials (the Help menu list, captions, and the
     spots a script can aim at, with `chrome_spot` and `canvas_spot`).
   - `src/main.c`: the command line.
+- **Unit tests** are in `tests/test.c`, written with hxci's one-header
+  harness `hxtests.h`. A test is `HXTEST(name) { ... }` with `HXCHECK(expr)`,
+  `HXCHECK_EQ_INT(a, b)`, `HXCHECK_EQ_STR(a, b)` (they report both values and
+  carry on) or `HXREQUIRE...` (stops the test); `hxtests_note(fmt, ...)` adds
+  a line to a failure's report. `.deps = { "roundtrip" }` makes a test wait
+  for another (and be reported as blocked if it fails), and `.inputs = {
+  "examples/x.hxuml" }` names data files it reads. hxci runs each test in its
+  own process, in parallel, from the repository root, and keeps a pass until
+  something it depends on changes:
+  `build/hxci run` (everything), `build/hxci run hxuml/model` (one test and
+  what it needs), `build/hxci run --affected` (only what your uncommitted
+  changes reach), `build/hxci run --no-cache`. The binary also runs on its
+  own, in one process, for a debugger: `build/tests/run_tests_hxuml [test...]`.
+  CI (`.github/workflows/test.yml`) runs `make test` on every push and pull
+  request and keeps the JUnit file and hxci's run directory when it fails.
 - **Testing the editor without hands:** `hxuml FILE --replay script.rec --shot out.png`
   replays an hxui recording (see `tests/edit.rec`), saves a screenshot, and quits.
   `HXUML_DUMP=1` also prints the resulting diagram and selection. Set

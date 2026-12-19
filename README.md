@@ -29,12 +29,15 @@ export, and the command line all just work.
 
 ## Building
 
-hxui is a sibling checkout (`../hxui`), or set `HXUI=path`.
+hxui is a sibling checkout (`../hxui`), or set `HXUI=path`. The tests run
+through [hxci](https://github.com/MicrogarbageLabs/hxci), also a sibling
+checkout (`../hxci`, or `HXCI=path`); `make` builds it for you.
 
 ```sh
 make                 # build/hxuml: the editor and command line (Linux, X11/XWayland)
 make win             # build/hxuml.exe (editor) and build/hxuml-cli.exe, cross-compiled with MinGW-w64
-make test            # headless tests under the address and undefined-behaviour sanitizers
+make test            # headless tests (sanitized) through hxci: in parallel, cached, one process each
+make test-alone      # the same tests in one process, without hxci
 make test-gui        # the editor driven by a recorded session: drag in, type, connect, save (needs a display)
 make test-tutorials  # every tutorial played in real time, checking the diagram it leaves (needs a display)
 make examples        # every example to build/examples/*.svg and *.png

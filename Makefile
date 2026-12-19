@@ -1,8 +1,11 @@
 # hxuml -- UML and architecture diagrams, drawn on the GPU with hxui.
-# hxui is a sibling checkout (../hxui) unless HXUI says otherwise.
+# hxui is a sibling checkout (../hxui) unless HXUI says otherwise, and so is
+# hxci, the test runner (../hxci, or HXCI=path).
 #
 #   make             build/hxuml: the editor and the command line (Linux, X11)
-#   make test        the format, layout and export tests (sanitized), and every example checked
+#   make test        the format, layout and export tests (sanitized), run by hxci, and every example
+#                    checked; HXCI_ARGS adds options (--affected, --junit FILE, -j N)
+#   make test-alone  the same tests without hxci: one process, every test, in order
 #   make test-gui    the editor driven by tests/edit.rec (drag in, type, connect, relabel, save); needs a display
 #   make test-tutorials  every tutorial played in real time (about 1.5 minutes): it must miss nothing
 #                    and leave the diagram it describes; needs a display
@@ -17,6 +20,7 @@ CC     ?= cc
 CFLAGS ?= -O2
 WARN   := -std=c11 -Wall -Wextra -Wshadow
 HXUI   ?= ../hxui
+HXCI   ?= ../hxci
 INC    := -Isrc -I$(HXUI)/include -I$(HXUI)/src
 B      := build
 SAN    := -O1 -g -fsanitize=address,undefined
@@ -46,14 +50,35 @@ win: | $(B)
 	$(WIN_CC) $(WARN) $(CFLAGS) $(INC) src/main.c $(ENGINE) $(GUI) $(HXCORE) $(WIN) -static -mwindows -lgdi32 -luser32 -lm -o $(B)/hxuml.exe
 	$(WIN_CC) $(WARN) $(CFLAGS) $(INC) -DHXUML_NO_GUI src/main.c $(ENGINE) -static -lm -o $(B)/hxuml-cli.exe
 
-$(B)/test: tests/test.c $(ENGINE) $(HDRS) | $(B)
-	$(CC) $(WARN) $(SAN) $(INC) tests/test.c $(ENGINE) -lm -o $@
+# The tests: hxtests binaries (hxci's harness), one object and depfile per
+# source, so hxci can tell which tests a changed file reaches (--affected).
+TEST_BIN := $(B)/tests/run_tests_hxuml
+TEST_OBJ := $(patsubst %.c,$(B)/tests/obj/%.o,tests/test.c $(ENGINE))
+
+$(B)/tests/obj/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(WARN) $(SAN) $(INC) -I$(HXCI)/include -MD -MP -c $< -o $@
+
+$(TEST_BIN): $(TEST_OBJ)
+	$(CC) $(SAN) $(TEST_OBJ) -lm -o $@
+
+-include $(TEST_OBJ:.o=.d)
+
+# hxci itself, built from its sources (its own ./build.sh also runs its self-tests)
+HXCI_SRC := $(filter-out $(HXCI)/src/plat_win32.c,$(wildcard $(HXCI)/src/*.c))
+$(B)/hxci: $(HXCI_SRC) | $(B)
+	@test -n "$(HXCI_SRC)" || { echo "hxci not found at $(HXCI): clone it there, or set HXCI=path (make test-alone runs without it)"; exit 1; }
+	$(CC) -std=c99 -O2 -I$(HXCI)/include $(HXCI_SRC) -pthread -o $@
 
 $(B)/hxuml-san: src/main.c $(ENGINE) $(HDRS) | $(B)
 	$(CC) $(WARN) $(SAN) $(INC) -DHXUML_NO_GUI src/main.c $(ENGINE) -lm -o $@
 
-test: $(B)/test $(B)/hxuml-san
-	$(B)/test
+test: $(TEST_BIN) $(B)/hxuml-san $(B)/hxci
+	$(B)/hxci run $(HXCI_ARGS)
+	@for f in examples/*.hxuml; do $(B)/hxuml-san --check $$f || exit 1; done
+
+test-alone: $(TEST_BIN) $(B)/hxuml-san
+	$(TEST_BIN)
 	@for f in examples/*.hxuml; do $(B)/hxuml-san --check $$f || exit 1; done
 
 test-gui: $(B)/hxuml
@@ -110,4 +135,4 @@ dist-win: win
 clean:
 	rm -rf $(B)
 
-.PHONY: all cli win test test-gui test-tutorials examples dist dist-linux dist-win clean
+.PHONY: all cli win test test-alone test-gui test-tutorials examples dist dist-linux dist-win clean

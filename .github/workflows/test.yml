@@ -1,0 +1,47 @@
+# Runs the tests through hxci (https://github.com/MicrogarbageLabs/hxci) on
+# every push and pull request: the unit tests under the address and undefined
+# behaviour sanitizers, then every example checked by the command line.
+# The JUnit file and hxci's run directory are kept when something fails.
+#
+# hxuml is a SHA-256 repository, which actions/checkout can't fetch yet, so
+# the clones are plain git.
+name: test
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Clone hxuml, hxui and hxci
+        run: |
+          git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hxuml
+          git -C hxuml fetch --quiet origin "$GITHUB_SHA" 2>/dev/null || true
+          git -C hxuml checkout --quiet "$GITHUB_SHA"
+          git clone --quiet --depth 1 https://github.com/MicrogarbageLabs/hxui.git hxui
+          git clone --quiet --depth 1 https://github.com/MicrogarbageLabs/hxci.git hxci
+          for r in hxuml hxui hxci; do echo "$r $(git -C $r rev-parse --short HEAD)"; done
+
+      - name: Test
+        working-directory: hxuml
+        run: make test HXUI=../hxui HXCI=../hxci HXCI_ARGS="--junit build/junit.xml"
+
+      - name: Keep the results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hxci-results
+          path: |
+            hxuml/build/junit.xml
+            hxuml/build/hxci_temp/runs/
+          if-no-files-found: ignore
