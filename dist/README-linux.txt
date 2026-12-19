@@ -9,6 +9,7 @@ hxuml, delete the folder.
                            SIL Open Font License, see fonts/OFL.txt)
   AGENTS.md                the .hxuml file format, written for AI agents and people
   README.md                features, mouse and keyboard
+  LICENSE                  CC0 1.0: public domain, no conditions
   examples/                one example of each kind of diagram
 
 Run the editor:

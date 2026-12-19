@@ -101,3 +101,11 @@ Portable packages for Linux and Windows are on the
 [releases page](https://github.com/MicrogarbageLabs/hxuml/releases). Pushing a
 tag `v*` builds and publishes a release; the `nightly` pre-release is rebuilt
 from `main` every day it changes (see `.github/workflows/build.yml`).
+
+## License
+
+hxuml is dedicated to the public domain under
+[CC0 1.0 Universal](LICENSE): use, change and share it for anything, with no
+conditions and no warranty. The same goes for hxui. The bundled fonts in
+`fonts/` (Liberation Sans) keep their own license, the SIL Open Font License
+([fonts/OFL.txt](fonts/OFL.txt)), which also lets them be shared freely.

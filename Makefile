@@ -71,7 +71,7 @@ examples: $(B)/hxuml-cli
 # A portable folder: the program, its fonts, the format guide and the examples.
 # Nothing is installed and nothing is read from outside it except the system's
 # graphics drivers (and, on Linux, X11). DOCS is what every package carries.
-DOCS := AGENTS.md README.md examples docs
+DOCS := AGENTS.md README.md LICENSE examples docs
 LINUX_PKG := $(B)/dist/hxuml-linux-x86_64
 WIN_PKG   := $(B)/dist/hxuml-windows-x86_64
 
