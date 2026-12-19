@@ -19,7 +19,7 @@ permissions:
 
 env:
   HXUI_REPO: https://github.com/MicrogarbageLabs/hxui.git
-  HXUI_REF: feat/editor-support   # has the clipboard API hxuml needs; main once merged
+  HXUI_REF: main
   GH_TOKEN: ${{ github.token }}
 
 jobs:

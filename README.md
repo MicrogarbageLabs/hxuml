@@ -24,8 +24,7 @@ export, and the command line all just work.
 
 ## Building
 
-hxui is a sibling checkout (`../hxui`), or set `HXUI=path`. For now hxuml needs
-hxui's `feat/editor-support` branch (clipboard, cursors, wake time).
+hxui is a sibling checkout (`../hxui`), or set `HXUI=path`.
 
 ```sh
 make                 # build/hxuml: the editor and command line (Linux, X11/XWayland)
