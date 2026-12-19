@@ -2,13 +2,20 @@
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #endif
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE      /* st_mtimespec, and _NSGetExecutablePath's types, beside POSIX */
+#endif
 #include "util.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #ifndef _WIN32
+#include <limits.h>
 #include <unistd.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
 #endif
 
 #ifdef _WIN32
@@ -137,7 +144,11 @@ long long file_mtime(const char *path) {
 #else
     struct stat st;
     if (stat(path, &st)) return 0;
+#ifdef __APPLE__
+    return (long long)st.st_mtimespec.tv_sec * 1000000000LL + st.st_mtimespec.tv_nsec;
+#else
     return (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
+#endif
 #endif
 }
 
@@ -152,6 +163,11 @@ char *exe_dir(void) {
     if (len <= 0) return NULL;
     char *s = xmalloc((size_t)len);
     WideCharToMultiByte(CP_UTF8, 0, w, -1, s, len, NULL, NULL);
+#elif defined(__APPLE__)
+    char tmp[4096], real[PATH_MAX];
+    uint32_t size = sizeof tmp;
+    if (_NSGetExecutablePath(tmp, &size)) return NULL;
+    char *s = xstrdup(realpath(tmp, real) ? real : tmp);   /* through symlinks, as /proc/self/exe is */
 #else
     char tmp[4096];
     ssize_t n = readlink("/proc/self/exe", tmp, sizeof tmp - 1);

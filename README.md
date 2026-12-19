@@ -1,6 +1,7 @@
 # hxuml
 
-A UML and system-architecture diagram editor for Linux and Windows. It's drawn
+A UML and system-architecture diagram editor for Linux and Windows, with the
+command line on macOS too. It's drawn
 on the GPU with [hxui](https://github.com/MicrogarbageLabs/hxui) and has nothing locked away: saving, SVG and PNG
 export, and the command line all just work.
 
@@ -42,6 +43,7 @@ make test-gui        # the editor driven by a recorded session: drag in, type, c
 make test-tutorials  # every tutorial played in real time, checking the diagram it leaves (needs a display)
 make examples        # every example to build/examples/*.svg and *.png
 make dist            # portable folders, .tar.gz and .zip for Linux and Windows in build/dist/
+make dist-macos      # on a Mac: the command line as one universal binary (Apple Silicon and Intel)
 ```
 
 On Windows under MSYS2 use `make win WIN_CC=gcc`. Nothing needs installing
@@ -101,13 +103,14 @@ hxuml --play tutorials/state-machine.rec # open the editor and play a tutorial
 ## Status
 
 Version 0.2. It works and is tested on Linux (X11) and with the Windows build
-under Wine; it hasn't been tried on a real Windows machine yet. Not done yet:
-activation bars on lifelines, edge bend points you drag by hand, rich text, and
-a macOS platform (hxui has none yet).
+under Wine; it hasn't been tried on a real Windows machine yet. On macOS the
+command line runs, with its tests, on Apple Silicon and Intel Macs in CI; the
+editor needs a macOS platform in hxui, which it doesn't have yet. Not done yet:
+activation bars on lifelines, edge bend points you drag by hand, and rich text.
 
 ## Releases and nightlies
 
-Portable packages for Linux and Windows are on the
+Portable packages for Linux and Windows, and the macOS command line, are on the
 [releases page](https://github.com/MicrogarbageLabs/hxuml/releases). Pushing a
 tag `v*` builds and publishes a release; the `nightly` pre-release is rebuilt
 from `main` every day it changes (see `.github/workflows/build.yml`).

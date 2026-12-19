@@ -15,6 +15,8 @@
 #   make cli         build/hxuml-cli: the command line alone, no window (needs no display)
 #   make dist        build/dist/hxuml-linux-x86_64/ and hxuml-windows-x86_64/ (plus .tar.gz and .zip):
 #                    portable folders that run where they are unpacked, with the fonts beside the program
+#   make dist-macos  build/dist/hxuml-macos/ (plus .tar.gz), on a Mac: the command line alone (no
+#                    editor yet), one universal binary for Apple Silicon and Intel
 
 CC     ?= cc
 CFLAGS ?= -O2
@@ -132,7 +134,23 @@ dist-win: win
 	cd $(B)/dist && rm -f hxuml-windows-x86_64.zip && zip -qr hxuml-windows-x86_64.zip hxuml-windows-x86_64
 	@echo "dist: $(WIN_PKG) and $(WIN_PKG).zip"
 
+# macOS: the command line only, since hxui has no macOS window yet. One binary
+# holds both architectures; macOS 11 is the first with Apple Silicon. The
+# linker signs it ad hoc, which arm64 requires; strip breaks that, so it is
+# signed again.
+MAC_ARCHS ?= -arch arm64 -arch x86_64
+MAC_PKG   := $(B)/dist/hxuml-macos
+
+dist-macos: | $(B)
+	rm -rf $(MAC_PKG) && mkdir -p $(MAC_PKG)
+	$(CC) $(WARN) $(CFLAGS) $(MAC_ARCHS) -mmacosx-version-min=11.0 $(INC) -DHXUML_NO_GUI src/main.c $(ENGINE) -lm -o $(MAC_PKG)/hxuml
+	strip -x $(MAC_PKG)/hxuml && codesign --force --sign - $(MAC_PKG)/hxuml
+	cp -r fonts AGENTS.md README.md LICENSE examples docs $(MAC_PKG)/
+	cp dist/README-macos.txt $(MAC_PKG)/README.txt
+	cd $(B)/dist && tar czf hxuml-macos.tar.gz hxuml-macos
+	@echo "dist: $(MAC_PKG) and $(MAC_PKG).tar.gz ($$(lipo -archs $(MAC_PKG)/hxuml))"
+
 clean:
 	rm -rf $(B)
 
-.PHONY: all cli win test test-alone test-gui test-tutorials examples dist dist-linux dist-win clean
+.PHONY: all cli win test test-alone test-gui test-tutorials examples dist dist-linux dist-win dist-macos clean

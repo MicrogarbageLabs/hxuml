@@ -510,6 +510,7 @@ hxuml --play TUTORIAL.rec           open the editor and play a tutorial
 ```
 
 On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
+On macOS only the command line exists so far (`hxuml`, no editor window).
 
 ---
 
@@ -553,7 +554,10 @@ On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
   changes reach), `build/hxci run --no-cache`. The binary also runs on its
   own, in one process, for a debugger: `build/tests/run_tests_hxuml [test...]`.
   CI (`.github/workflows/test.yml`) runs `make test` on every push and pull
-  request and keeps the JUnit file and hxci's run directory when it fails.
+  request, on Linux, an Apple Silicon Mac and an Intel Mac, and keeps the
+  JUnit file and hxci's run directory when it fails. Keep the command-line
+  sources (`doc.c`, `diagram.c`, `export.c`, `png.c`, `util.c`, `main.c`)
+  portable C: they build on macOS with clang.
 - **Testing the editor without hands:** `hxuml FILE --replay script.rec --shot out.png`
   replays an hxui recording (see `tests/edit.rec`), saves a screenshot, and quits.
   `HXUML_DUMP=1` also prints the resulting diagram and selection. Set

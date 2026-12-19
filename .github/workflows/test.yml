@@ -1,7 +1,10 @@
 # Runs the tests through hxci (https://github.com/MicrogarbageLabs/hxci) on
 # every push and pull request: the unit tests under the address and undefined
-# behaviour sanitizers, then every example checked by the command line.
-# The JUnit file and hxci's run directory are kept when something fails.
+# behaviour sanitizers, then every example checked by the command line. On
+# Linux, an Apple Silicon Mac and an Intel Mac. On the Macs it also builds the
+# universal command-line package and runs it, so each half of that binary is
+# run natively somewhere. The JUnit file and hxci's run directory are kept
+# when something fails.
 #
 # hxuml is a SHA-256 repository, which actions/checkout can't fetch yet, so
 # the clones are plain git.
@@ -21,26 +24,51 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-22.04
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-22.04
+          - name: macOS Apple Silicon
+            os: macos-latest
+          - name: macOS Intel
+            os: macos-15-intel
     steps:
       - name: Clone hxuml, hxui and hxci
         run: |
           git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hxuml
-          git -C hxuml fetch --quiet origin "$GITHUB_SHA" 2>/dev/null || true
           git -C hxuml checkout --quiet "$GITHUB_SHA"
           git clone --quiet --depth 1 https://github.com/MicrogarbageLabs/hxui.git hxui
           git clone --quiet --depth 1 https://github.com/MicrogarbageLabs/hxci.git hxci
           for r in hxuml hxui hxci; do echo "$r $(git -C $r rev-parse --short HEAD)"; done
+          echo "$(uname -sm), $(cc --version | head -n 1)"
 
       - name: Test
         working-directory: hxuml
         run: make test HXUI=../hxui HXCI=../hxci HXCI_ARGS="--junit build/junit.xml"
 
+      - name: Build and run the macOS package
+        if: runner.os == 'macOS'
+        working-directory: hxuml
+        run: |
+          make dist-macos HXUI=../hxui
+          cd build/dist/hxuml-macos
+          lipo -archs hxuml
+          ./hxuml --version
+          ./hxuml --check examples/sequence.hxuml
+          ./hxuml --export "$RUNNER_TEMP/class.png" examples/class.hxuml
+          ./hxuml --export "$RUNNER_TEMP/class.svg" examples/class.hxuml
+          file "$RUNNER_TEMP/class.png"
+          grep -q 'font-family="Liberation Sans' "$RUNNER_TEMP/class.svg"
+
       - name: Keep the results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: hxci-results
+          name: hxci-results-${{ matrix.os }}
           path: |
             hxuml/build/junit.xml
             hxuml/build/hxci_temp/runs/

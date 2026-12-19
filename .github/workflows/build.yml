@@ -1,7 +1,11 @@
-# Builds the portable Linux and Windows packages (make dist) and publishes them.
-#   push a tag v*           -> a release named after the tag, with both packages
+# Builds the packages and publishes them.
+#   push a tag v*           -> a release named after the tag
 #   every night (06:00 UTC) -> the "nightly" pre-release, replaced, if main changed
 #   Actions > build > Run   -> the same as the nightly, run now
+#
+# Packages: Linux and Windows (make dist, built on Linux), and the macOS
+# command line, one universal binary for Apple Silicon and Intel (make
+# dist-macos, built on a Mac). Each job runs the tests through hxci first.
 #
 # hxuml is a SHA-256 repository, which actions/checkout can't fetch yet, so
 # the clones are plain git. Ubuntu 22.04 keeps the Linux build on glibc 2.35.
@@ -20,10 +24,24 @@ permissions:
 env:
   HXUI_REPO: https://github.com/MicrogarbageLabs/hxui.git
   HXUI_REF: main
+  HXCI_REPO: https://github.com/MicrogarbageLabs/hxci.git
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  build:
+  check:
+    runs-on: ubuntu-22.04
+    outputs:
+      skip: ${{ steps.skip.outputs.skip }}
+    steps:
+      - name: Skip the nightly if main hasn't changed
+        id: skip
+        run: |
+          last=$(gh release view nightly --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$GITHUB_SHA" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+
+  linux:
+    needs: check
+    if: needs.check.outputs.skip != '1'
     runs-on: ubuntu-22.04
     steps:
       - name: Clone hxuml, hxui and hxci
@@ -31,44 +49,65 @@ jobs:
           git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hxuml
           git -C hxuml checkout --quiet "$GITHUB_SHA"
           git clone --quiet --depth 1 --branch "$HXUI_REF" "$HXUI_REPO" hxui
-          git clone --quiet --depth 1 https://github.com/MicrogarbageLabs/hxci.git hxci
-          echo "hxuml $(git -C hxuml rev-parse --short HEAD), hxui $(git -C hxui rev-parse --short HEAD)"
-
-      - name: Skip the nightly if main hasn't changed
-        id: skip
-        if: github.event_name != 'push'
-        working-directory: hxuml
-        run: |
-          last=$(gh release view nightly --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2>/dev/null || true)
-          if [ "$last" = "$GITHUB_SHA" ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
-
+          git clone --quiet --depth 1 "$HXCI_REPO" hxci
       - name: Install the Windows cross-compiler
-        if: steps.skip.outputs.skip != '1'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 zip
-
       - name: Test
-        if: steps.skip.outputs.skip != '1'
         working-directory: hxuml
         run: make test HXUI=../hxui HXCI=../hxci
-
       - name: Build the packages
-        if: steps.skip.outputs.skip != '1'
         working-directory: hxuml
         run: make dist HXUI=../hxui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-linux
+          path: |
+            hxuml/build/dist/hxuml-linux-x86_64.tar.gz
+            hxuml/build/dist/hxuml-windows-x86_64.zip
 
-      - name: Publish the release
-        if: github.event_name == 'push'
+  macos:
+    needs: check
+    if: needs.check.outputs.skip != '1'
+    runs-on: macos-latest
+    steps:
+      - name: Clone hxuml, hxui and hxci
+        run: |
+          git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" hxuml
+          git -C hxuml checkout --quiet "$GITHUB_SHA"
+          git clone --quiet --depth 1 --branch "$HXUI_REF" "$HXUI_REPO" hxui
+          git clone --quiet --depth 1 "$HXCI_REPO" hxci
+      - name: Test
+        working-directory: hxuml
+        run: make test HXUI=../hxui HXCI=../hxci
+      - name: Build the package
         working-directory: hxuml
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "hxuml $GITHUB_REF_NAME" --generate-notes \
-            build/dist/hxuml-linux-x86_64.tar.gz build/dist/hxuml-windows-x86_64.zip
+          make dist-macos HXUI=../hxui
+          build/dist/hxuml-macos/hxuml --export "$RUNNER_TEMP/class.png" examples/class.hxuml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: hxuml/build/dist/hxuml-macos.tar.gz
 
+  publish:
+    needs: [linux, macos]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: dist
+      - name: Publish the release
+        if: github.event_name == 'push'
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "hxuml $GITHUB_REF_NAME" --generate-notes \
+            dist/hxuml-linux-x86_64.tar.gz dist/hxuml-windows-x86_64.zip dist/hxuml-macos.tar.gz
       - name: Publish the nightly
-        if: github.event_name != 'push' && steps.skip.outputs.skip != '1'
-        working-directory: hxuml
+        if: github.event_name != 'push'
         run: |
           gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create nightly --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
             --title "Nightly build $(date -u +%Y-%m-%d)" \
-            --notes "Built automatically from main at $(git rev-parse --short HEAD) on $(date -u '+%Y-%m-%d %H:%M UTC'). Untested beyond make test; use a numbered release for anything that matters." \
-            build/dist/hxuml-linux-x86_64.tar.gz build/dist/hxuml-windows-x86_64.zip
+            --notes "Built automatically from main at ${GITHUB_SHA:0:7} on $(date -u '+%Y-%m-%d %H:%M UTC'). Untested beyond make test; use a numbered release for anything that matters." \
+            dist/hxuml-linux-x86_64.tar.gz dist/hxuml-windows-x86_64.zip dist/hxuml-macos.tar.gz
