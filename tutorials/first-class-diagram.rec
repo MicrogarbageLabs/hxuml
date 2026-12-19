@@ -1,0 +1,40 @@
+# hxui 2
+# Your first class diagram: drag in classes, type in them, connect and label them.
+# Times are in 60ths of a second; +N is N after the step before has finished.
+
+0 say "Welcome! This tutorial draws a small class diagram while you watch."
++110 say "Shapes are in the palette on the left. Drag a Class onto the canvas."
++20 move /side/palette#class 0.3 0.5 45
++15 dragto /view/canvas 0.3 0.35 55
++5 move /view/canvas 0.33 0.62 30
++15 say "A new class is ready for typing. The first line is its name, the next lines its attributes."
++30 type "Customer\n- name: String\n- email: String"
++20 say "A line with -- starts the next compartment: the operations."
++30 type "\n--\n+ placeOrder(): Order"
++30 say "Ctrl+Enter finishes."
++40 press ctrl+enter
++40 say "Now a second class, Order."
++10 move /side/palette#class 0.3 0.5 40
++10 dragto /view/canvas 0.72 0.35 55
++5 move /view/canvas 0.75 0.62 30
++15 type "Order\n- placed: DateTime\n- total: Money"
++25 press ctrl+enter
++40 say "To connect two shapes, select one, then drag its blue dot onto the other."
++20 move /view/canvas#Customer 0.5 0.12 45
++10 click
++40 move /view/canvas#Customer.link 0.5 0.5 30
++25 dragto /view/canvas#Order 0.5 0.5 55
++40 say "Double-click a line to give it a label."
++15 move /view/canvas#Customer>Order 0.5 0.5 35
++15 click 1 2
++25 type "places"
++25 press enter
++40 say "Lines come in ten kinds. Pick one here before you connect, or right-click a line to change it."
++20 move /side/palette#-|> 0.5 0.5 50
++120 say "Ctrl+S saves the diagram as plain text. The File menu also exports SVG and PNG."
++20 move /menubar#File 0.5 0.5 50
++15 click
++30 move /menus/menu#ExportSVG 0.35 0.5 35
++90 press esc
++20 say "That's it. The diagram is yours now: change it, save it, or press Ctrl+N to start again."
++300 say ""

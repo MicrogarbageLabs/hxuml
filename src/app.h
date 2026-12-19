@@ -94,6 +94,14 @@ struct app {
     void        (*ed_done)(app *a, const char *text);
     hxu_unit      ed_w, ed_h;
 
+    /* tutorials (tutorial.c) */
+#define MAX_TUT 16
+    int           ntut, in_tutorial;
+    char         *tut_file[MAX_TUT], *tut_title[MAX_TUT];
+    hxu_surface  *caption;
+    char         *caption_text;
+    hxu_evt       ev_say, ev_end;
+
     char          status_text[512];
     int           status_err;
     char         *shot;
@@ -105,6 +113,8 @@ void  app_changed(app *a);                 /* after any edit: lay out, remember 
 void  app_status(app *a, int err, const char *fmt, ...);
 void  app_title(app *a);
 int   app_modified(app *a);
+int   app_discard_ok(app *a, int what);   /* no unsaved changes, or asked twice: go ahead */
+void  app_new_doc(app *a);                /* an empty, untitled diagram, without asking */
 void  app_select_none(app *a);
 void  app_sel_grow(app *a);
 void  view_to_doc(app *a, hxu_unit x, hxu_unit y, float *dx, float *dy);   /* canvas units -> diagram */
@@ -161,8 +171,19 @@ void  menu_close(app *a);
 void  context_menu(app *a, hxu_unit gx, hxu_unit gy, int ni, int ei);   /* node or edge index, -1 */
 hxu_unit text_w(app *a, int style, hxu_unit size, const char *s);
 
+int   chrome_spot(app *a, hxu_surface *s, const char *name, hxu_rect *r);   /* palette rows, menu titles and items */
+
 /* canvas.c */
 void  canvas_build(app *a);
+int   canvas_spot(app *a, const char *name, hxu_rect *r);   /* ID, ID.link, FROM>TO; 0 if found */
+
+/* tutorial.c */
+void  tutorial_build(app *a);
+void  tutorials_free(app *a);
+int   tutorial_event(app *a, hxu_event *e);   /* replay.say, replay.end */
+int   tutorial_play(app *a, const char *script, const char *title);
+void  cmd_tutorial(app *a, intptr_t k);
+int   app_spot(hxu_surface *s, const char *name, hxu_rect *r, void *ctx);
 
 /* editor.c: the text box over the canvas */
 void  editor_build(app *a);

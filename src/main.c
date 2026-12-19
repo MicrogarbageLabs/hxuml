@@ -11,7 +11,7 @@
 #define HXUML_VERSION "0.1.0"
 
 #ifndef HXUML_NO_GUI
-int app_main(const char *path, const char *shot, const char *replay);
+int app_main(const char *path, const char *shot, const char *replay, const char *play);
 #endif
 
 static const char USAGE[] =
@@ -22,6 +22,7 @@ static const char USAGE[] =
     "  hxuml --export OUT FILE [--scale N] write OUT as .svg or .png (N: pixels per unit, default 2)\n"
     "  hxuml --layout FILE [OUT]           place nodes that have no position; write the result\n"
     "  hxuml --relayout FILE [OUT]         forget every position and lay it all out again\n"
+    "  hxuml --play TUTORIAL.rec           open the editor and play a tutorial (see tutorials/)\n"
     "  hxuml --version\n"
     "\n"
     "FILE may be - for standard input. Without OUT, --layout writes to standard output.\n"
@@ -94,7 +95,8 @@ int main(int argc, char **argv) {
         fonts_free(&fs);
         return rc;
     }
-    if (cmd && cmd[0] == '-' && cmd[1] == '-' && strcmp(cmd, "--shot") && strcmp(cmd, "--replay")) {
+    if (cmd && cmd[0] == '-' && cmd[1] == '-' && strcmp(cmd, "--shot") && strcmp(cmd, "--replay") &&
+        strcmp(cmd, "--play")) {
         fprintf(stderr, "hxuml: unknown option %s\n\n%s", cmd, USAGE);
         return 2;
     }
@@ -102,12 +104,13 @@ int main(int argc, char **argv) {
     fputs(USAGE, stderr);
     return 2;
 #else
-    const char *path = NULL, *shot = NULL, *replay = NULL;
+    const char *path = NULL, *shot = NULL, *replay = NULL, *play = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--replay") && i + 1 < argc) replay = argv[++i];
+        else if (!strcmp(argv[i], "--play") && i + 1 < argc) play = argv[++i];
         else path = argv[i];
     }
-    return app_main(path, shot, replay);
+    return app_main(path, shot, replay, play);
 #endif
 }

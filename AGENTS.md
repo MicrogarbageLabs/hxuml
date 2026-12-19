@@ -422,6 +422,69 @@ edge App -> Api "HTTPS"
 edge Api -> Db "JDBC"
 ```
 
+## Writing a tutorial
+
+hxuml can also play **tutorials**: scripts that drive the editor while a
+person watches. A drawn pointer glides to the palette, drags shapes onto the
+canvas, types at a readable speed and clicks, while captions explain each
+step. They are in `tutorials/` beside the program, listed in
+`tutorials/index.txt` (`file.rec  Title`), and appear under Help. `hxuml --play
+file.rec` plays one directly. A click or key press stops a tutorial and hands
+the diagram over.
+
+```
+# hxui 2
+0   say "Drag a Class onto the canvas."
++20 move /side/palette#class 0.3 0.5 45
++15 dragto /view/canvas 0.3 0.35 55
++5  move /view/canvas 0.33 0.62 30
++15 type "Customer\n- name: String"
++20 press ctrl+enter
++20 move /side/palette#class 0.3 0.5 40
++10 dragto /view/canvas 0.7 0.35 50
++5  move /view/canvas 0.72 0.62 30
++10 type "Order"
++20 press ctrl+enter
++20 move /view/canvas#Customer 0.5 0.12 40
++10 click
++30 move /view/canvas#Customer.link 0.5 0.5 30
++20 dragto /view/canvas#Order 0.5 0.5 50
++300 say ""
+```
+
+- **Time:** each line starts with a frame number from the start, or `+N`: N
+  frames after the step before has finished. A frame is a 60th of a second.
+  Leave time to read: about 30 frames after a short caption, 90 after a long one.
+- **Steps:** `say "TEXT"` shows a caption (`""` hides it).
+  `move TARGET U V [FRAMES [BEND]]` glides the pointer there along a slight
+  curve (BEND 0 is straight). `dragto TARGET U V [FRAMES]` drags from where
+  the pointer is. `click` clicks where the pointer is, and `click 1 2`
+  double-clicks. `type "TEXT" [PER_SECOND]` types it (`\n` is Enter).
+  `press KEYS` presses a key, such as `ctrl+enter`, `enter`, `esc`, `ctrl+l` or `f2`.
+- **Targets** are a surface path and a point in it as fractions (0.5 0.5 is
+  the middle), optionally `#SPOT` to aim at something inside it:
+
+| Target | Is |
+|---|---|
+| `/view/canvas` | the canvas; U V a fraction of it |
+| `/view/canvas#ID` | the node with that ID |
+| `/view/canvas#ID.link` | its blue connect dot (the node must be selected: click it first) |
+| `/view/canvas#FROM>TO` | the middle of the line from FROM to TO |
+| `/side/palette#SHAPE` | a palette row, by shape name (`class`, `state`, `start`...), scrolled into view |
+| `/side/palette#ARROW` | a connector row, by arrow (`->`, `-\|>`...) |
+| `/menubar#File` | a menu title |
+| `/menus/menu#ExportSVG` | an item in the open menu, by its letters and digits |
+
+- **How the editor behaves:** dropping a shape opens its text for typing.
+  The first line is the name, which becomes its ID (`Customer`), and further
+  lines are body lines. Ctrl+Enter finishes a node's text, and Enter finishes
+  a line's label. Shapes with no name keep their made-up ID: the first
+  `start` is `Start`, the first `end` is `End`. Move the pointer off a shape
+  before typing so the text can be seen.
+- A tutorial starts from an empty diagram. Check it with
+  `HXUML_DUMP=1 hxuml --play file.rec --shot out.png`, which prints the
+  diagram it leaves; `HXUML_SHOTS=5,12` adds screenshots at those seconds.
+
 ## Checklist before you answer
 
 - Every edge's ends are IDs of nodes, spelled exactly the same (IDs are case-sensitive).
@@ -443,6 +506,7 @@ hxuml --check FILE                  report problems (exit 1 if any)
 hxuml --export OUT FILE [--scale N] write OUT as .svg or .png (N: pixels per unit, default 2)
 hxuml --layout FILE [OUT]           place nodes that have no position; write the result
 hxuml --relayout FILE [OUT]         forget every position and lay it all out again
+hxuml --play TUTORIAL.rec           open the editor and play a tutorial
 ```
 
 On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
@@ -456,7 +520,8 @@ On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
 - **Build:** `make` (Linux, X11) gives `build/hxuml`. `make win` cross-compiles
   `build/hxuml.exe` and `build/hxuml-cli.exe` with MinGW-w64. `make test` runs
   the headless tests under the address and undefined-behaviour sanitizers.
-  `make examples` exports every example. `make dist` builds the portable
+  `make test-tutorials` plays every tutorial and checks the diagram it leaves
+  (about 1.5 minutes, needs a display). `make examples` exports every example. `make dist` builds the portable
   Linux and Windows folders (program, `fonts/`, docs, examples) in `build/dist/`. Set `HXUI=path` if hxui isn't at `../hxui`.
 - **Map:**
   - `src/doc.c`, `src/doc.h`: the model and the `.hxuml` reader and writer.
@@ -469,6 +534,8 @@ On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
   - `src/app.c`, `src/chrome.c`, `src/canvas.c`, `src/editor.c`,
     `src/filedlg.c`: the editor (the GPU painter, menus, palette, canvas
     interaction, text editing, file dialogs).
+  - `src/tutorial.c`: tutorials (the Help menu list, captions, and the
+    spots a script can aim at, with `chrome_spot` and `canvas_spot`).
   - `src/main.c`: the command line.
 - **Testing the editor without hands:** `hxuml FILE --replay script.rec --shot out.png`
   replays an hxui recording (see `tests/edit.rec`), saves a screenshot, and quits.

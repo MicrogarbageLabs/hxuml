@@ -19,6 +19,11 @@ export, and the command line all just work.
 - **Works with AI:** Help > Copy Format Guide copies AGENTS.md to paste into a
   chat. Paste the answer onto the canvas with Ctrl+V. A file that changes on
   disk (because an agent edited it) reloads by itself.
+- **Tutorials:** Help > Tutorial plays a lesson in the editor itself: a
+  pointer glides to the palette, drags shapes in, types at a readable speed
+  and connects them, with captions. Click or press a key to take over. They
+  are plain-text scripts in `tutorials/`, so you or an AI can write more (see
+  AGENTS.md).
 - **Hardware acceleration:** hxui draws everything with OpenGL ES 2 on Linux and
   desktop OpenGL 2+ on Windows, anti-aliased, and only when something changes.
 
@@ -31,6 +36,7 @@ make                 # build/hxuml: the editor and command line (Linux, X11/XWay
 make win             # build/hxuml.exe (editor) and build/hxuml-cli.exe, cross-compiled with MinGW-w64
 make test            # headless tests under the address and undefined-behaviour sanitizers
 make test-gui        # the editor driven by a recorded session: drag in, type, connect, save (needs a display)
+make test-tutorials  # every tutorial played in real time, checking the diagram it leaves (needs a display)
 make examples        # every example to build/examples/*.svg and *.png
 make dist            # portable folders, .tar.gz and .zip for Linux and Windows in build/dist/
 ```
@@ -86,6 +92,7 @@ hxuml --export diagram.svg diagram.hxuml
 hxuml --export diagram.png diagram.hxuml --scale 3
 hxuml --layout diagram.hxuml             # positions filled in, to stdout
 cat diagram.hxuml | hxuml --export out.svg -
+hxuml --play tutorials/state-machine.rec # open the editor and play a tutorial
 ```
 
 ## Status

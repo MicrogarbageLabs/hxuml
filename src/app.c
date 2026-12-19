@@ -257,7 +257,7 @@ static int save_to(app *a, const char *path) {
 }
 
 /* a command that throws away changes asks once: doing it again goes ahead */
-static int discard_ok(app *a, int what) {
+int app_discard_ok(app *a, int what) {
     if (!app_modified(a)) return 1;
     if (a->confirm && a->confirm_what == what) { a->confirm = 0; return 1; }
     a->confirm = 1;
@@ -306,9 +306,7 @@ void app_add_node(app *a, int shape, float x, float y, int edit) {
 
 /* ---- commands --------------------------------------------------------------------------------- */
 
-void cmd_new(app *a, intptr_t arg) {
-    (void)arg;
-    if (!discard_ok(a, 1)) return;
+void app_new_doc(app *a) {
     doc_free(&a->d);
     doc_init(&a->d);
     free(a->file); a->file = NULL;
@@ -321,10 +319,15 @@ void cmd_new(app *a, intptr_t arg) {
     hxu_invalidate(a->canvas);
 }
 
+void cmd_new(app *a, intptr_t arg) {
+    (void)arg;
+    if (app_discard_ok(a, 1)) app_new_doc(a);
+}
+
 static void opened(app *a, const char *path) { if (path && *path) open_file(a, path); }
 void cmd_open(app *a, intptr_t arg) {
     (void)arg;
-    if (!discard_ok(a, 2)) return;
+    if (!app_discard_ok(a, 2)) return;
     ask_path(a, 0, "Open a diagram", a->file ? a->file : "", ".hxuml", opened);
 }
 
@@ -362,12 +365,12 @@ void cmd_export(app *a, intptr_t png) {
 void cmd_reload(app *a, intptr_t arg) {
     (void)arg;
     if (!a->file) return;
-    if (!discard_ok(a, 3)) return;
+    if (!app_discard_ok(a, 3)) return;
     float ox = a->ox, oy = a->oy, z = a->zoom;
     if (!open_file(a, a->file)) { a->ox = ox; a->oy = oy; a->zoom = z; hxu_invalidate(a->canvas); }
 }
 
-void cmd_quit(app *a, intptr_t arg) { (void)arg; if (discard_ok(a, 4)) hxu_quit(a->ui, 0); }
+void cmd_quit(app *a, intptr_t arg) { (void)arg; if (app_discard_ok(a, 4)) hxu_quit(a->ui, 0); }
 
 void cmd_undo(app *a, intptr_t arg) {
     (void)arg;
@@ -620,9 +623,10 @@ static void poll_file(app *a) {
 
 static int root_on(hxu_surface *s, hxu_event *e) {
     app *a = hxu_user(s);
+    if (tutorial_event(a, e)) return 1;
     switch (e->type) {
     case HXU_EV_CLOSE:
-        return !discard_ok(a, 4);
+        return !app_discard_ok(a, 4);
     case HXU_EV_WAKE: {
         uint64_t now = hxu_time_us(a->ui);
         if (now >= a->next_poll) { poll_file(a); a->next_poll = now + 1000000; }
@@ -643,18 +647,19 @@ static void layout(app *a) {
     hxu_set_anchor(a->status, (hxu_anchor){ 0, 65536, 65536, 65536 }, 0, -STATUS_H, 0, 0);
 }
 
-static int shoot(app *a) {
+static int shoot_to(app *a, const char *file) {
     int w, h;
     hxu_size_px(a->ui, &w, &h);
     uint32_t *px = xmalloc(sizeof(uint32_t) * (size_t)w * (size_t)h);
     int rc = hxu_screenshot(a->ui, px);
-    if (!rc) rc = png_write(a->shot, px, w, h);
+    if (!rc) rc = png_write(file, px, w, h);
     free(px);
     if (rc) fprintf(stderr, "hxuml: can't take the screenshot\n");
     return rc;
 }
+static int shoot(app *a) { return shoot_to(a, a->shot); }
 
-int app_main(const char *path, const char *shot, const char *replay) {
+int app_main(const char *path, const char *shot, const char *replay, const char *play) {
     app *a = xcalloc(1, sizeof *a);
     doc_init(&a->d);
     a->zoom = 1;
@@ -686,6 +691,7 @@ int app_main(const char *path, const char *shot, const char *replay) {
     editor_build(a);
     layout(a);
     hxu_raise(a->scrim);
+    tutorial_build(a);                                   /* the caption, over everything */
     for (int i = 0; i < 2; i++) hxu_step(a->ui, 0);      /* laid out, so fitting knows the canvas's size */
 
     a->saved = doc_write(&a->d, NULL);
@@ -703,10 +709,28 @@ int app_main(const char *path, const char *shot, const char *replay) {
         if (!script || hxu_replay(a->ui, script)) fprintf(stderr, "hxuml: %s: can't replay it all\n", replay);
         free(script);
     }
+    if (play) {                                          /* a tutorial from a file, as Help > Tutorials plays one */
+        char *script = read_file(play, NULL);
+        if (!script || tutorial_play(a, script, path_base(play))) fprintf(stderr, "hxuml: %s: can't play it all\n", play);
+        free(script);
+    }
 
     int rc = 0;
     if (a->shot) {
-        for (int i = 0; i < 400 && (i < 6 || hxu_replaying(a->ui)); i++) {
+        /* HXUML_SHOTS=4.5,10: also screenshots at those seconds, as SHOT-1.png, SHOT-2.png... (for docs and tests) */
+        const char *times = getenv("HXUML_SHOTS");
+        int taken = 0;
+        uint64_t t0 = hxu_time_us(a->ui);
+        for (int i = 0; i < 20000 && (i < 6 || hxu_replaying(a->ui)); i++) {
+            while (times && *times) {
+                double at = strtod(times, NULL);
+                if ((double)(hxu_time_us(a->ui) - t0) < at * 1e6) break;
+                char *f = xprintf("%.*s-%d.png", (int)(strlen(a->shot) - strlen(path_ext(a->shot))), a->shot, ++taken);
+                shoot_to(a, f);
+                free(f);
+                times = strchr(times, ',');
+                if (times) times++;
+            }
             hxu_wake_at(a->ui, hxu_time_us(a->ui) + 16000);
             if (!hxu_step(a->ui, 1)) break;
         }
@@ -719,9 +743,10 @@ int app_main(const char *path, const char *shot, const char *replay) {
             fprintf(stderr, "\nedge: %d\neditor: %d\nstatus: %s\n", a->sel_edge, a->ed_mode, a->status_text);
             free(t);
         }
-        if (replay && hxu_replay_missed(a->ui)) { fprintf(stderr, "hxuml: the replay missed %d surfaces\n", hxu_replay_missed(a->ui)); rc = 1; }
+        if ((replay || play) && hxu_replay_missed(a->ui)) { fprintf(stderr, "hxuml: the replay missed %d surfaces\n", hxu_replay_missed(a->ui)); rc = 1; }
     } else rc = hxu_run(a->ui);
 
+    tutorials_free(a);
     hxu_path_free(a->path);
     for (int k = 0; k < 3; k++) if (a->font[k]) hxu_font_free(a->font[k]);
     hxu_close(a->ui);

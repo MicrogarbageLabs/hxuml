@@ -1,0 +1,53 @@
+# hxui 2
+# A state machine: the Diagram menu, start and end, states with entry actions, labelled transitions.
+
+0 say "This tutorial draws a state machine, and shows how to tell hxuml what kind of diagram it is."
++110 say "Choose the kind in the Diagram menu. It decides the shape that new lines and pasted text use."
++20 move /menubar#Diagram 0.5 0.5 50
++15 click
++30 move /menus/menu#Statemachine 0.4 0.5 40
++20 click
++30 say "Every state machine starts somewhere. Drag in an Initial state."
++15 move /side/palette#start 0.3 0.5 50
++15 dragto /view/canvas 0.18 0.2 50
++20 press ctrl+enter
++30 say "Then the states. Body lines like entry / ... are what happens on the way in."
++15 move /side/palette#state 0.3 0.5 45
++15 dragto /view/canvas 0.42 0.2 50
++5 move /view/canvas 0.45 0.4 25
++15 type "Idle"
++20 press ctrl+enter
++20 move /side/palette#state 0.3 0.5 40
++15 dragto /view/canvas 0.42 0.62 50
++5 move /view/canvas 0.6 0.78 25
++15 type "Running\nentry / start timer\nexit / stop timer"
++20 press ctrl+enter
++20 move /side/palette#end 0.3 0.5 45
++15 dragto /view/canvas 0.75 0.62 50
++20 press ctrl+enter
++30 say "Connect them with the blue dot, as in any diagram."
++15 move /view/canvas#Start 0.5 0.5 40
++10 click
++25 move /view/canvas#Start.link 0.5 0.5 25
++20 dragto /view/canvas#Idle 0.5 0.5 45
++20 move /view/canvas#Idle 0.5 0.5 35
++10 click
++25 move /view/canvas#Idle.link 0.5 0.5 25
++20 dragto /view/canvas#Running 0.5 0.3 50
++20 move /view/canvas#Running 0.5 0.2 35
++10 click
++25 move /view/canvas#Running.link 0.5 0.5 25
++20 dragto /view/canvas#End 0.5 0.5 50
++30 say "Transitions are labelled event [guard] / action. Double-click a line to type one."
++15 move /view/canvas#Idle>Running 0.5 0.5 35
++15 click 1 2
++25 type "start"
++20 press enter
++20 move /view/canvas#Running>End 0.5 0.5 35
++15 click 1 2
++25 type "finish [all done] / save"
++20 press enter
++40 say "Ctrl+L lays the whole diagram out again, top to bottom."
++30 press ctrl+l
++80 say "Done. Help > Copy Format Guide gives an AI what it needs to write diagrams like this for you."
++300 say ""

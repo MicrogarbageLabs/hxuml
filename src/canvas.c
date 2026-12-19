@@ -446,3 +446,48 @@ void canvas_build(app *a) {
     a->canvas = hxu_surface_new(a->canvas_box, &(hxu_surface_desc){ .name = "canvas", .anchor = HXU_STRETCH,
         .flags = HXU_FOCUSABLE, .draw = canvas_draw, .on = canvas_on, .user = a });
 }
+
+/* ---- spots, for tutorials ------------------------------------------------------------------------ */
+
+/* ID: a node; ID.link: its connect dot; FROM>TO: the middle of the first line between them */
+int canvas_spot(app *a, const char *name, hxu_rect *r) {
+    char id[128];
+    const char *gt = strchr(name, '>');
+    if (gt) {
+        size_t n = (size_t)(gt - name);
+        if (n >= sizeof id) return -1;
+        memcpy(id, name, n); id[n] = 0;
+        int f = doc_find(&a->d, id), t = doc_find(&a->d, gt + 1);
+        for (int e = 0; f >= 0 && t >= 0 && e < a->d.ne; e++) {
+            if (a->d.edges[e].from != f || a->d.edges[e].to != t) continue;
+            float xy[64];
+            int np = dia_edge_path(&a->d, e, xy, 64);
+            if (np < 2) return -1;
+            float total = 0, run = 0;
+            for (int k = 1; k < np; k++) total += hypotf(xy[2 * k] - xy[2 * k - 2], xy[2 * k + 1] - xy[2 * k - 1]);
+            for (int k = 1; k < np; k++) {
+                float seg = hypotf(xy[2 * k] - xy[2 * k - 2], xy[2 * k + 1] - xy[2 * k - 1]);
+                if (run + seg >= total / 2 && seg > 0) {
+                    float u = (total / 2 - run) / seg;
+                    float x = xy[2 * k - 2] + u * (xy[2 * k] - xy[2 * k - 2]), y = xy[2 * k - 1] + u * (xy[2 * k + 1] - xy[2 * k - 1]);
+                    *r = (hxu_rect){ doc_to_view_x(a, x) - HXU_DP(4), doc_to_view_y(a, y) - HXU_DP(4), HXU_DP(8), HXU_DP(8) };
+                    return 0;
+                }
+                run += seg;
+            }
+            return -1;
+        }
+        return -1;
+    }
+    size_t n = strlen(name);
+    int link = n > 5 && !strcmp(name + n - 5, ".link");
+    if (link) n -= 5;
+    if (n >= sizeof id) return -1;
+    memcpy(id, name, n); id[n] = 0;
+    int i = doc_find(&a->d, id);
+    if (i < 0) return -1;
+    vrect v = node_view(a, i);
+    if (link) *r = (hxu_rect){ v.x + v.w + LINK_OFF - LINK_R, v.y + v.h / 2 - LINK_R, 2 * LINK_R, 2 * LINK_R };
+    else *r = (hxu_rect){ v.x, v.y, v.w, v.h };
+    return 0;
+}

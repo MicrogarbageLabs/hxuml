@@ -1,0 +1,4 @@
+# The tutorials in Help > Tutorials: a script file, then its title.
+# Each is an hxui replay script; see README.md for the steps they can use.
+first-class-diagram.rec   Your First Class Diagram
+state-machine.rec         A State Machine, and Diagram Kinds

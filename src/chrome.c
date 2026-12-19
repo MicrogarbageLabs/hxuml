@@ -1,6 +1,8 @@
 /* chrome.c -- the menu bar and its drop-down menus, right-click menus, the
  * shape palette and the status bar. The menu code follows hxide's. */
 #include "app.h"
+
+#include <ctype.h>
 #include "util.h"
 
 #include <math.h>
@@ -98,6 +100,12 @@ static int build_menu(app *a, int which, mitem *m) {
         n = add(m, n, "Show Grid", NULL, cmd_grid, 0, 1, a->grid);
         break;
     case 5:
+        for (int k = 0; k < a->ntut; k++) {
+            static char lab[MAX_TUT][96];
+            snprintf(lab[k], sizeof lab[k], "Tutorial: %s", a->tut_title[k]);
+            n = add(m, n, lab[k], NULL, cmd_tutorial, k, 1, -1);
+        }
+        if (a->ntut) n = sep(m, n);
         n = add(m, n, "Copy Format Guide for AI (AGENTS.md)", NULL, cmd_guide, 0, 1, -1);
         n = add(m, n, "About hxuml", NULL, cmd_about, 0, 1, -1);
         break;
@@ -593,4 +601,52 @@ void chrome_build(app *a) {
     a->scrim = hxu_surface_new(root, &(hxu_surface_desc){ .name = "menus", .anchor = HXU_STRETCH, .flags = HXU_HIDDEN, .on = scrim_on, .user = a });
     a->menu_pop = hxu_surface_new(a->scrim, &(hxu_surface_desc){ .name = "menu", .anchor = HXU_PIN(0, 0),
         .flags = HXU_FOCUSABLE, .draw = menu_draw, .on = menu_on, .user = a });
+}
+
+/* ---- spots, for tutorials ------------------------------------------------------------------------ */
+
+/* a menu label as a spot name: its letters and digits, lower case ("Export SVG..." is exportsvg),
+   since a path in a script can't hold spaces */
+static int same_label(const char *label, const char *name) {
+    for (;;) {
+        while (*label && !isalnum((unsigned char)*label)) label++;
+        while (*name && !isalnum((unsigned char)*name)) name++;
+        if (!*label || !*name) return !*label && !*name;
+        if (tolower((unsigned char)*label++) != tolower((unsigned char)*name++)) return 0;
+    }
+}
+
+/* palette: a shape's name (class, actor...) or a connector (->, -|>...), scrolled into view;
+   menubar: a title (File); the open menu: an item's label (ExportSVG for "Export SVG...") */
+int chrome_spot(app *a, hxu_surface *s, const char *name, hxu_rect *r) {
+    hxu_rect b = hxu_bounds(s);
+    if (s == a->palette) {
+        prow rows[MAXROWS];
+        int n = palette_rows(rows);
+        for (int i = 0; i < n; i++) {
+            const prow *w = &rows[i];
+            if (!((w->kind == ROW_SHAPE && !strcmp(SHAPES[w->value].name, name)) ||
+                  (w->kind == ROW_ARROW && !strcmp(ARROW_TOKEN[w->value], name)))) continue;
+            float top = HXU_TO_DP(w->y), bottom = HXU_TO_DP(w->y + w->h), view = HXU_TO_DP(b.h);
+            if (top - 8 < a->pal_scroll) a->pal_scroll = top - 8 > 0 ? top - 8 : 0;
+            else if (bottom + 8 > a->pal_scroll + view) a->pal_scroll = bottom + 8 - view;
+            hxu_invalidate(s);
+            *r = (hxu_rect){ HXU_DP(6), w->y - HXU_DP(a->pal_scroll), b.w - HXU_DP(12), w->h };
+            return 0;
+        }
+        return -1;
+    }
+    if (s == a->menubar) {
+        for (int i = 0; i < NBAR; i++)
+            if (same_label(BAR[i], name)) { *r = (hxu_rect){ bar_x(a, i) - HXU_DP(6), 0, bar_x(a, i + 1) - bar_x(a, i), MENUBAR_H }; return 0; }
+        return -1;
+    }
+    if (s == a->menu_pop && a->menu_open) {
+        for (int i = 0; i < a->nmitems; i++)
+            if (!a->mitems[i].sep && a->mitems[i].label && same_label(a->mitems[i].label, name)) {
+                *r = (hxu_rect){ 0, row_top(a, i), b.w, MI_H };
+                return 0;
+            }
+    }
+    return -1;
 }

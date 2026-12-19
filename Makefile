@@ -4,6 +4,8 @@
 #   make             build/hxuml: the editor and the command line (Linux, X11)
 #   make test        the format, layout and export tests (sanitized), and every example checked
 #   make test-gui    the editor driven by tests/edit.rec (drag in, type, connect, relabel, save); needs a display
+#   make test-tutorials  every tutorial played in real time (about 1.5 minutes): it must miss nothing
+#                    and leave the diagram it describes; needs a display
 #   make examples    every example exported to build/examples/*.svg and *.png
 #   make win         build/hxuml.exe (the editor) and build/hxuml-cli.exe (the command line) for
 #                    Windows, cross-compiled with MinGW-w64; on Windows under MSYS2: make win WIN_CC=gcc
@@ -20,7 +22,7 @@ B      := build
 SAN    := -O1 -g -fsanitize=address,undefined
 
 ENGINE := src/doc.c src/diagram.c src/export.c src/png.c src/util.c
-GUI    := src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c
+GUI    := src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c
 HXCORE := $(HXUI)/src/hxu_core.c $(HXUI)/src/hxu_record.c $(HXUI)/src/hxu_text.c $(HXUI)/src/hxu_path.c
 X11    := $(HXUI)/src/plat_x11.c $(HXUI)/src/gfx_gles2.c
 WIN    := $(HXUI)/src/plat_win32.c $(HXUI)/src/gfx_gles2.c
@@ -62,6 +64,17 @@ test-gui: $(B)/hxuml
 	grep -q '^status: saved t1.hxuml' $(B)/test-gui.out
 	@echo "test-gui: ok (screenshot in $(B)/test-gui.png)"
 
+test-tutorials: $(B)/hxuml
+	HXUML_DUMP=1 $(B)/hxuml --play tutorials/first-class-diagram.rec --shot $(B)/tut1.png 2> $(B)/tut1.out
+	grep -q '^edge Customer -> Order "places"' $(B)/tut1.out
+	grep -q '^| + placeOrder(): Order' $(B)/tut1.out
+	grep -q '^status: Tutorial over' $(B)/tut1.out
+	HXUML_DUMP=1 $(B)/hxuml --play tutorials/state-machine.rec --shot $(B)/tut2.png 2> $(B)/tut2.out
+	grep -q '^diagram state' $(B)/tut2.out
+	grep -q '^edge Running -> End "finish \[all done\] / save"' $(B)/tut2.out
+	grep -q '^| entry / start timer' $(B)/tut2.out
+	@echo "test-tutorials: ok"
+
 examples: $(B)/hxuml-cli
 	mkdir -p $(B)/examples
 	@for f in examples/*.hxuml; do n=$$(basename $$f .hxuml); \
@@ -71,7 +84,7 @@ examples: $(B)/hxuml-cli
 # A portable folder: the program, its fonts, the format guide and the examples.
 # Nothing is installed and nothing is read from outside it except the system's
 # graphics drivers (and, on Linux, X11). DOCS is what every package carries.
-DOCS := AGENTS.md README.md LICENSE examples docs
+DOCS := AGENTS.md README.md LICENSE examples docs tutorials
 LINUX_PKG := $(B)/dist/hxuml-linux-x86_64
 WIN_PKG   := $(B)/dist/hxuml-windows-x86_64
 
@@ -97,4 +110,4 @@ dist-win: win
 clean:
 	rm -rf $(B)
 
-.PHONY: all cli win test test-gui examples dist dist-linux dist-win clean
+.PHONY: all cli win test test-gui test-tutorials examples dist dist-linux dist-win clean
