@@ -3,6 +3,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "app.h"
+#include "version.h"
 #include "util.h"
 
 #include <math.h>
@@ -597,7 +598,7 @@ void cmd_guide(app *a, intptr_t arg) {
 
 void cmd_about(app *a, intptr_t arg) {
     (void)arg;
-    app_status(a, 0, "hxuml 0.1 - UML and architecture diagrams, drawn on the GPU with hxui. CC0.");
+    app_status(a, 0, "hxuml " HXUML_VERSION " - UML and architecture diagrams, drawn on the GPU with hxui. CC0.");
 }
 
 /* ---- the root: closing, keys, the file watcher -------------------------------------------------- */

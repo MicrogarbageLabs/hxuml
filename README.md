@@ -100,7 +100,7 @@ hxuml --play tutorials/state-machine.rec # open the editor and play a tutorial
 
 ## Status
 
-Version 0.1. It works and is tested on Linux (X11) and with the Windows build
+Version 0.2. It works and is tested on Linux (X11) and with the Windows build
 under Wine; it hasn't been tried on a real Windows machine yet. Not done yet:
 activation bars on lifelines, edge bend points you drag by hand, rich text, and
 a macOS platform (hxui has none yet).

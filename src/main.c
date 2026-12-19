@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define HXUML_VERSION "0.1.0"
+#include "version.h"
 
 #ifndef HXUML_NO_GUI
 int app_main(const char *path, const char *shot, const char *replay, const char *play);
