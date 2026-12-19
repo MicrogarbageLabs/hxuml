@@ -1,7 +1,7 @@
 # hxuml
 
 A UML and system-architecture diagram editor for Linux and Windows. It's drawn
-on the GPU with [hxui](../hxui) and has nothing locked away: saving, SVG and PNG
+on the GPU with [hxui](https://github.com/MicrogarbageLabs/hxui) and has nothing locked away: saving, SVG and PNG
 export, and the command line all just work.
 
 ![a class diagram](docs/class.png)
@@ -24,7 +24,8 @@ export, and the command line all just work.
 
 ## Building
 
-hxui is a sibling checkout (`../hxui`), or set `HXUI=path`.
+hxui is a sibling checkout (`../hxui`), or set `HXUI=path`. For now hxuml needs
+hxui's `feat/editor-support` branch (clipboard, cursors, wake time).
 
 ```sh
 make                 # build/hxuml: the editor and command line (Linux, X11/XWayland)
@@ -94,3 +95,10 @@ Version 0.1. It works and is tested on Linux (X11) and with the Windows build
 under Wine; it hasn't been tried on a real Windows machine yet. Not done yet:
 activation bars on lifelines, edge bend points you drag by hand, rich text, and
 a macOS platform (hxui has none yet).
+
+## Releases and nightlies
+
+Portable packages for Linux and Windows are on the
+[releases page](https://github.com/MicrogarbageLabs/hxuml/releases). Pushing a
+tag `v*` builds and publishes a release; the `nightly` pre-release is rebuilt
+from `main` every day it changes (see `.github/workflows/build.yml`).
