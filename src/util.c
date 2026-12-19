@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -136,6 +139,30 @@ long long file_mtime(const char *path) {
     if (stat(path, &st)) return 0;
     return (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
 #endif
+}
+
+/* The folder holding the running program, with no trailing separator, so a
+ * portable copy can find the files shipped beside it. NULL if unknown. */
+char *exe_dir(void) {
+#ifdef _WIN32
+    wchar_t w[4096];
+    DWORD n = GetModuleFileNameW(NULL, w, 4096);
+    if (n == 0 || n >= 4096) return NULL;
+    int len = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    if (len <= 0) return NULL;
+    char *s = xmalloc((size_t)len);
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, s, len, NULL, NULL);
+#else
+    char tmp[4096];
+    ssize_t n = readlink("/proc/self/exe", tmp, sizeof tmp - 1);
+    if (n <= 0) return NULL;
+    tmp[n] = 0;
+    char *s = xstrdup(tmp);
+#endif
+    char *slash = (char *)path_base(s);
+    if (slash == s) { free(s); return NULL; }
+    slash[-1] = 0;
+    return s;
 }
 
 const char *path_base(const char *path) {

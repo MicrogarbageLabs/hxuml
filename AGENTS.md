@@ -456,7 +456,8 @@ On Windows the command line is `hxuml-cli.exe`, and `hxuml.exe` is the editor.
 - **Build:** `make` (Linux, X11) gives `build/hxuml`. `make win` cross-compiles
   `build/hxuml.exe` and `build/hxuml-cli.exe` with MinGW-w64. `make test` runs
   the headless tests under the address and undefined-behaviour sanitizers.
-  `make examples` exports every example. Set `HXUI=path` if hxui isn't at `../hxui`.
+  `make examples` exports every example. `make dist` builds the portable
+  Linux and Windows folders (program, `fonts/`, docs, examples) in `build/dist/`. Set `HXUI=path` if hxui isn't at `../hxui`.
 - **Map:**
   - `src/doc.c`, `src/doc.h`: the model and the `.hxuml` reader and writer.
     **This file is the format's definition; keep this document in step with it.**

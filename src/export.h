@@ -4,8 +4,10 @@
 
 #include "diagram.h"
 
-/* The system's sans fonts: regular, bold, italic (bold and italic may be
- * NULL). HXUML_FONT, HXUML_FONT_BOLD and HXUML_FONT_ITALIC override. */
+/* The sans fonts: regular, bold, italic (bold and italic may be NULL).
+ * Looked for in order: HXUML_FONT, HXUML_FONT_BOLD and HXUML_FONT_ITALIC;
+ * fonts/sans.ttf, sans-bold.ttf and sans-italic.ttf beside the program (a
+ * portable copy ships its own, so it looks the same everywhere); the system's. */
 typedef struct {
     unsigned char *ttf[3];
     size_t         size[3];

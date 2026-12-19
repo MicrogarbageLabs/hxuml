@@ -32,12 +32,25 @@ make win             # build/hxuml.exe (editor) and build/hxuml-cli.exe, cross-c
 make test            # headless tests under the address and undefined-behaviour sanitizers
 make test-gui        # the editor driven by a recorded session: drag in, type, connect, save (needs a display)
 make examples        # every example to build/examples/*.svg and *.png
+make dist            # portable folders, .tar.gz and .zip for Linux and Windows in build/dist/
 ```
 
 On Windows under MSYS2 use `make win WIN_CC=gcc`. Nothing needs installing
 beyond a C compiler: X11, EGL, GL and opengl32.dll are loaded at run time.
-hxuml uses the system's fonts (DejaVu, Noto or Liberation on Linux, Segoe UI
-on Windows); `HXUML_FONT=file.ttf` overrides that.
+hxuml draws with the fonts in a `fonts/` folder beside the program (Liberation
+Sans, under the SIL Open Font License, in [fonts/](fonts)), so it looks the same
+everywhere. Without that folder it uses the system's (DejaVu, Noto or
+Liberation on Linux, Segoe UI on Windows). `HXUML_FONT=file.ttf` overrides both.
+
+## Portable packages
+
+`make dist` builds `hxuml-linux-x86_64` and `hxuml-windows-x86_64` in
+`build/dist/`, each also as a `.tar.gz` or `.zip`. Each is a folder that runs
+where it's unpacked: the program, its fonts, AGENTS.md, this README and the
+examples. hxuml keeps no settings and writes nothing outside the files you
+open, save or export, so there is nothing else to carry. The Linux one needs
+glibc 2.35 or newer and X11 or XWayland; the Windows one needs nothing but the
+graphics driver.
 
 ## Using the editor
 

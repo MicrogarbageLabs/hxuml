@@ -8,7 +8,8 @@
 #   make win         build/hxuml.exe (the editor) and build/hxuml-cli.exe (the command line) for
 #                    Windows, cross-compiled with MinGW-w64; on Windows under MSYS2: make win WIN_CC=gcc
 #   make cli         build/hxuml-cli: the command line alone, no window (needs no display)
-#   make dist        build/dist/: the program, AGENTS.md and the examples, ready to copy
+#   make dist        build/dist/hxuml-linux-x86_64/ and hxuml-windows-x86_64/ (plus .tar.gz and .zip):
+#                    portable folders that run where they are unpacked, with the fonts beside the program
 
 CC     ?= cc
 CFLAGS ?= -O2
@@ -24,6 +25,7 @@ HXCORE := $(HXUI)/src/hxu_core.c $(HXUI)/src/hxu_record.c $(HXUI)/src/hxu_text.c
 X11    := $(HXUI)/src/plat_x11.c $(HXUI)/src/gfx_gles2.c
 WIN    := $(HXUI)/src/plat_win32.c $(HXUI)/src/gfx_gles2.c
 WIN_CC ?= x86_64-w64-mingw32-gcc
+WIN_STRIP ?= x86_64-w64-mingw32-strip
 HDRS   := src/*.h
 
 all: $(B)/hxuml
@@ -66,12 +68,33 @@ examples: $(B)/hxuml-cli
 		$(B)/hxuml-cli --export $(B)/examples/$$n.svg $$f && \
 		$(B)/hxuml-cli --export $(B)/examples/$$n.png $$f && echo "$$n: svg, png"; done
 
-dist: $(B)/hxuml
-	rm -rf $(B)/dist && mkdir -p $(B)/dist
-	cp $(B)/hxuml AGENTS.md README.md $(B)/dist/
-	cp -r examples $(B)/dist/
+# A portable folder: the program, its fonts, the format guide and the examples.
+# Nothing is installed and nothing is read from outside it except the system's
+# graphics drivers (and, on Linux, X11). DOCS is what every package carries.
+DOCS := AGENTS.md README.md examples docs
+LINUX_PKG := $(B)/dist/hxuml-linux-x86_64
+WIN_PKG   := $(B)/dist/hxuml-windows-x86_64
+
+dist: dist-linux dist-win
+
+dist-linux: $(B)/hxuml
+	rm -rf $(LINUX_PKG) && mkdir -p $(LINUX_PKG)
+	cp $(B)/hxuml $(LINUX_PKG)/ && strip $(LINUX_PKG)/hxuml
+	cp -r fonts $(DOCS) $(LINUX_PKG)/
+	cp dist/README-linux.txt $(LINUX_PKG)/README.txt
+	cd $(B)/dist && tar czf hxuml-linux-x86_64.tar.gz hxuml-linux-x86_64
+	@echo "dist: $(LINUX_PKG) and $(LINUX_PKG).tar.gz"
+
+dist-win: win
+	rm -rf $(WIN_PKG) && mkdir -p $(WIN_PKG)
+	cp $(B)/hxuml.exe $(B)/hxuml-cli.exe $(WIN_PKG)/
+	$(WIN_STRIP) $(WIN_PKG)/hxuml.exe $(WIN_PKG)/hxuml-cli.exe
+	cp -r fonts $(DOCS) $(WIN_PKG)/
+	sed 's/$$/\r/' dist/README-windows.txt > $(WIN_PKG)/README.txt
+	cd $(B)/dist && rm -f hxuml-windows-x86_64.zip && zip -qr hxuml-windows-x86_64.zip hxuml-windows-x86_64
+	@echo "dist: $(WIN_PKG) and $(WIN_PKG).zip"
 
 clean:
 	rm -rf $(B)
 
-.PHONY: all cli win test test-gui examples dist clean
+.PHONY: all cli win test test-gui examples dist dist-linux dist-win clean

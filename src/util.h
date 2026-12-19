@@ -26,6 +26,7 @@ FILE *xfopen(const char *path, const char *mode);           /* UTF-8 path, on Wi
 char *read_file(const char *path, size_t *n);               /* NUL-terminated, NULL on failure */
 int   write_file(const char *path, const void *data, size_t n);   /* 0 ok; written beside and renamed over */
 long long file_mtime(const char *path);                     /* 0 if missing */
+char *exe_dir(void);                                        /* the running program's folder; free it; NULL if unknown */
 const char *path_base(const char *path);                    /* after the last / or \ */
 const char *path_ext(const char *path);                     /* ".svg", or "" */
 int   strncasecmp_portable(const char *a, const char *b, size_t n);   /* ASCII, case-blind */

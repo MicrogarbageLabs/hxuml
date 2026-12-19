@@ -37,12 +37,20 @@ static const char *const WIN_FONTS[3][3] = {
     { "segoeui.ttf", "arial.ttf", NULL }, { "segoeuib.ttf", "arialbd.ttf", NULL }, { "segoeuii.ttf", "ariali.ttf", NULL },
 };
 
+static const char *const BUNDLED[3] = { "sans.ttf", "sans-bold.ttf", "sans-italic.ttf" };
+
 int fonts_load(fontset *f) {
     memset(f, 0, sizeof *f);
     static const char *const ENV[3] = { "HXUML_FONT", "HXUML_FONT_BOLD", "HXUML_FONT_ITALIC" };
+    char *dir = exe_dir();
     for (int k = 0; k < 3; k++) {
         const char *env = getenv(ENV[k]);
         if (env && *env && (f->ttf[k] = (unsigned char *)read_file(env, &f->size[k]))) { f->path[k] = xstrdup(env); continue; }
+        if (dir) {
+            char *p = xprintf("%s/fonts/%s", dir, BUNDLED[k]);
+            if ((f->ttf[k] = (unsigned char *)read_file(p, &f->size[k]))) { f->path[k] = p; continue; }
+            free(p);
+        }
 #ifdef _WIN32
         const char *windir = getenv("WINDIR");
         for (int i = 0; WIN_FONTS[k][i] && !f->ttf[k]; i++) {
@@ -55,6 +63,7 @@ int fonts_load(fontset *f) {
         for (int i = 0; LINUX_FONTS[k][i] && !f->ttf[k]; i++)
             if ((f->ttf[k] = (unsigned char *)read_file(LINUX_FONTS[k][i], &f->size[k]))) f->path[k] = xstrdup(LINUX_FONTS[k][i]);
     }
+    free(dir);
     return f->ttf[0] ? 0 : -1;
 }
 
@@ -68,7 +77,21 @@ void fonts_free(fontset *f) {
 struct rfonts {
     stbtt_fontinfo info[3];
     int            have[3];
+    char           family[64];   /* the regular font's family name, for SVG */
 };
+
+/* The font's family name (name table entry 1, Windows Unicode English),
+ * reduced to plain ASCII so it is safe inside an SVG attribute. */
+static void font_family(const stbtt_fontinfo *f, char *out, size_t n) {
+    int len = 0;
+    const char *s = stbtt_GetFontNameString(f, &len, STBTT_PLATFORM_ID_MICROSOFT, STBTT_MS_EID_UNICODE_BMP, STBTT_MS_LANG_ENGLISH, 1);
+    size_t o = 0;
+    for (int i = 0; s && i + 1 < len && o + 1 < n; i += 2) {
+        unsigned c = ((unsigned char)s[i] << 8) | (unsigned char)s[i + 1];
+        if (c >= 0x20 && c < 0x7F && c != '"' && c != '&' && c != '<' && c != '>' && c != ',') out[o++] = (char)c;
+    }
+    out[o] = 0;
+}
 
 rfonts *rfonts_new(const fontset *f) {
     if (!f || !f->ttf[0]) return NULL;
@@ -76,6 +99,7 @@ rfonts *rfonts_new(const fontset *f) {
     for (int k = 0; k < 3; k++)
         if (f->ttf[k]) r->have[k] = stbtt_InitFont(&r->info[k], f->ttf[k], stbtt_GetFontOffsetForIndex(f->ttf[k], 0));
     if (!r->have[0]) { free(r); return NULL; }
+    font_family(&r->info[0], r->family, sizeof r->family);
     return r;
 }
 
@@ -471,8 +495,10 @@ char *svg_string(const doc *d, rfonts *fonts) {
     x0 -= m; y0 -= m; x1 += m; y1 += m;
     buf_printf(&w.b, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.0f\" height=\"%.0f\" viewBox=\"%.2f %.2f %.2f %.2f\" "
-                     "font-family=\"DejaVu Sans, Segoe UI, Arial, Helvetica, sans-serif\">\n",
-               (double)(x1 - x0), (double)(y1 - y0), (double)x0, (double)y0, (double)(x1 - x0), (double)(y1 - y0));
+                     "font-family=\"%s%sDejaVu Sans, Segoe UI, Arial, Helvetica, sans-serif\">\n",
+               (double)(x1 - x0), (double)(y1 - y0), (double)x0, (double)y0, (double)(x1 - x0), (double)(y1 - y0),
+               /* text was measured with this font, so a viewer should use it first */
+               fonts && fonts->family[0] ? fonts->family : "", fonts && fonts->family[0] ? ", " : "");
     if (d->title[0]) { buf_puts(&w.b, "<title>"); xml_text(&w.b, d->title, (int)strlen(d->title)); buf_puts(&w.b, "</title>\n"); }
     buf_printf(&w.b, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" fill=\"#FFFFFF\"/>\n", (double)x0, (double)y0, (double)(x1 - x0), (double)(y1 - y0));
     dia_draw(d, &p);

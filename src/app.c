@@ -576,27 +576,11 @@ void cmd_reset_size(app *a, intptr_t arg) {
     app_changed(a);
 }
 
-static char *exe_dir(void) {
-    char p[4096];
-#ifdef _WIN32
-    DWORD n = GetModuleFileNameA(NULL, p, sizeof p);
-    if (!n || n >= sizeof p) return NULL;
-#else
-    ssize_t n = readlink("/proc/self/exe", p, sizeof p - 1);
-    if (n <= 0) return NULL;
-    p[n] = 0;
-#endif
-    char *s = xstrdup(p);
-    char *b = (char *)path_base(s);
-    *b = 0;
-    return s;
-}
-
 void cmd_guide(app *a, intptr_t arg) {
     (void)arg;
     char *dir = exe_dir();
     const char *tries[4];
-    char *t0 = dir ? xprintf("%sAGENTS.md", dir) : NULL, *t1 = dir ? xprintf("%s../AGENTS.md", dir) : NULL;
+    char *t0 = dir ? xprintf("%s/AGENTS.md", dir) : NULL, *t1 = dir ? xprintf("%s/../AGENTS.md", dir) : NULL;
     tries[0] = t0; tries[1] = t1; tries[2] = "AGENTS.md"; tries[3] = NULL;
     char *text = NULL;
     const char *found = NULL;
