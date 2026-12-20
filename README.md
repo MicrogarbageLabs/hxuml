@@ -46,6 +46,28 @@ make dist            # portable folders, .tar.gz and .zip for Linux and Windows 
 make dist-macos      # on a Mac: the command line as one universal binary (Apple Silicon and Intel)
 ```
 
+### With hxide
+
+[hxide](https://github.com/MicrogarbageLabs/hxide) builds, tests, debugs and
+packages it from `hxuml.hxproj`, on Linux, for Linux and Windows. Open the
+folder in hxide (`hxide -p .`) and press F5 to debug the editor, or:
+
+```sh
+hxide build                         # dist/editor/debug/hxuml
+hxide test san                      # the tests, sanitized (the cli target)
+hxide build release --all-targets   # hxuml, hxuml-cli, hxuml.exe, hxuml-cli.exe in dist/<target>/release/
+hxide dist                          # the same portable packages as make dist, in dist/packages/
+```
+
+| Target | Builds |
+|---|---|
+| `editor` (the default) | `hxuml`: the editor and command line, X11 |
+| `cli` | `hxuml-cli`: the command line alone; the tests build here |
+| `editor-win`, `cli-win` | `hxuml.exe` and `hxuml-cli.exe`, with MinGW-w64 |
+
+The Makefile stays for CI, the macOS package, and `test-gui`,
+`test-tutorials` and `examples`.
+
 On Windows under MSYS2 use `make win WIN_CC=gcc`. Nothing needs installing
 beyond a C compiler: X11, EGL, GL and opengl32.dll are loaded at run time.
 hxuml draws with the fonts in a `fonts/` folder beside the program (Liberation

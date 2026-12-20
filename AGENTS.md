@@ -526,6 +526,10 @@ On macOS only the command line exists so far (`hxuml`, no editor window).
   `make test-tutorials` plays every tutorial and checks the diagram it leaves
   (about 1.5 minutes, needs a display). `make examples` exports every example. `make dist` builds the portable
   Linux and Windows folders (program, `fonts/`, docs, examples) in `build/dist/`. Set `HXUI=path` if hxui isn't at `../hxui`.
+  [hxide](https://github.com/MicrogarbageLabs/hxide) builds the same from `hxuml.hxproj` (targets `editor`, `cli`,
+  `editor-win`, `cli-win`; `hxide test san` for the tests, `hxide dist` for the packages, in `dist/packages/`).
+  `hxuml.hxproj` builds every `src/*.c` by itself; a new GUI-only file goes in the Makefile's `GUI` list and in the
+  `exclude =` lines of the `cli` and `cli-win` targets, and a new engine file in the Makefile's `ENGINE` list.
 - **Map:**
   - `src/doc.c`, `src/doc.h`: the model and the `.hxuml` reader and writer.
     **This file is the format's definition; keep this document in step with it.**

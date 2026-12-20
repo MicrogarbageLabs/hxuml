@@ -1,0 +1,62 @@
+# hxuml -- UML and architecture diagrams, drawn on the GPU with hxui. For hxide
+# (github.com/MicrogarbageLabs/hxide): build, test, debug and package on Linux,
+# for Linux and Windows. hxui and hxci are sibling checkouts (../hxui, ../hxci).
+# The Makefile does the same, and more: CI and the macOS package use it.
+#
+#   hxide build                       dist/editor/debug/hxuml: the editor and the command line (X11)
+#   hxide test san                    the format, layout and export tests, sanitized (target cli)
+#   hxide build release --all-targets hxuml, hxuml-cli, and both for Windows (MinGW-w64)
+#   hxide dist                        dist/packages/: hxuml-linux-x86_64.tar.gz, hxuml-windows-x86_64.zip
+
+name    = hxuml
+std.c   = c11
+cflags  = -Wall -Wextra -Wshadow
+incdir  = src ../hxui/include ../hxui/src ../hxci/include
+libs    = m
+exclude = tests/                # the tests build in the cli target, with the engine alone
+
+[release]
+cflags  = -O2
+
+[config san]                    # what the tests run under: hxide test san
+cflags  = -O1 -g -fsanitize=address,undefined
+ldflags = -fsanitize=address,undefined
+
+[target editor]                 # the editor and the command line, on X11
+source  = ../hxui/src/hxu_core.c ../hxui/src/hxu_record.c ../hxui/src/hxu_text.c ../hxui/src/hxu_path.c
+source  = ../hxui/src/plat_x11.c ../hxui/src/gfx_gles2.c
+libs    = dl pthread
+
+[target cli]                    # the command line alone, no window; and the tests
+name    = hxuml-cli
+defines = HXUML_NO_GUI
+exclude = src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c
+exclude = !tests/
+
+[target editor-win]             # hxuml.exe, cross-compiled with MinGW-w64; no console window
+cc      = x86_64-w64-mingw32-gcc
+source  = ../hxui/src/hxu_core.c ../hxui/src/hxu_record.c ../hxui/src/hxu_text.c ../hxui/src/hxu_path.c
+source  = ../hxui/src/plat_win32.c ../hxui/src/gfx_gles2.c
+libs    = gdi32 user32
+ldflags = -static -mwindows
+
+[target cli-win]                # hxuml-cli.exe
+name    = hxuml-cli
+cc      = x86_64-w64-mingw32-gcc
+defines = HXUML_NO_GUI
+exclude = src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c
+ldflags = -static
+
+# Portable folders: the program, its fonts, the format guide and the examples.
+[package linux]
+targets = editor
+files   = fonts AGENTS.md README.md LICENSE examples docs tutorials
+files   = dist/README-linux.txt -> README.txt
+folder  = hxuml-linux-x86_64
+
+[package windows]
+targets = editor-win cli-win
+files   = fonts AGENTS.md README.md LICENSE examples docs tutorials
+files   = dist/README-windows.txt -> README.txt
+crlf    = README.txt
+folder  = hxuml-windows-x86_64
