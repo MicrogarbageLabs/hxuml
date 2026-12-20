@@ -215,6 +215,106 @@ static void span_range(const doc *d, int i, int *a, int *b) {
     if (*a > *b) { int t = *a; *a = *b; *b = t; }
 }
 
+/* ---- activation bars ----------------------------------------------------------------
+ * Worked out from the messages, in the order written, so a file needs nothing extra:
+ *   - a call (=>) or a message (->) starts a bar on the receiver;
+ *   - a reply (..>) back to the one that started it ends it, with any inside it;
+ *   - a self-message makes a short bar on top of the sender's;
+ *   - a bar nothing ends goes on to just past the last message its participant
+ *     sent or received while it was the top one;
+ *   - an `else` starts the next operand of an alt as the last one started: bars
+ *     the last operand ended are open again (if they began at or before its
+ *     first message), and bars it began and left open end.
+ * Nested bars step right by half a bar. */
+
+#define BAR_W  10.0f
+#define SELF_H 24.0f            /* a self-message's drop */
+
+typedef struct { int node, caller, opener, closer, depth; float y0, y1, last; } bar;
+
+static float msg_end(const doc *d, int e) { return d->edges[e].y + (d->edges[e].from == d->edges[e].to ? SELF_H : 0); }
+
+/* the smallest span frame holding message e, -1 if none */
+static int frame_of(const doc *d, int e) {
+    int best = -1, len = 1 << 30;
+    for (int i = 0; i < d->nn; i++) {
+        if (!dia_is_span_frame(d, i)) continue;
+        int a = doc_find_edge(d, d->nodes[i].span_a), b = doc_find_edge(d, d->nodes[i].span_b);
+        if (a > b) { int t = a; a = b; b = t; }
+        if (e >= a && e <= b && b - a < len) { len = b - a; best = i; }
+    }
+    return best;
+}
+
+static void bar_end(bar *b, int closer, float y) {
+    b->closer = closer;
+    b->y1 = y >= 0 ? y : fmaxf(b->last + 12, b->y0 + 20);
+}
+
+/* every bar, malloc'd (free it); *n how many */
+static bar *activations(const doc *d, int *n) {
+    bar *bars = xmalloc(sizeof(bar) * (size_t)(d->ne + 1));
+    int nb = 0;
+    for (int e = 0; e < d->ne; e++) {
+        if (!dia_is_message(d, e)) continue;
+        const edge *m = &d->edges[e];
+        if (m->divider[0]) {
+            int f = frame_of(d, e);
+            if (f >= 0) {
+                int a = doc_find_edge(d, d->nodes[f].span_a), b = doc_find_edge(d, d->nodes[f].span_b);
+                if (a > b) a = b;
+                int start = a;               /* where the operand before this one began */
+                for (int k = a + 1; k < e; k++) if (d->edges[k].divider[0] && dia_is_message(d, k) && frame_of(d, k) == f) start = k;
+                for (int k = 0; k < nb; k++) {
+                    bar *x = &bars[k];
+                    if (x->closer < 0 && x->opener > start) bar_end(x, e, -1);
+                    else if (x->closer >= start && x->closer < e && x->opener <= start && x->closer != x->opener) { x->closer = -1; x->y1 = -1; }   /* not a self-call's */
+                }
+            }
+        }
+        float y = m->y, ye = msg_end(d, e);
+        /* the bars on top of the two ends are busy until now */
+        for (int end = 0; end < 2; end++) {
+            int who = end ? m->to : m->from;
+            for (int k = nb - 1; k >= 0; k--) if (bars[k].node == who && bars[k].closer < 0) { bars[k].last = fmaxf(bars[k].last, end ? ye : y); break; }
+        }
+        int open_on_to = 0;
+        for (int k = 0; k < nb; k++) if (bars[k].node == m->to && bars[k].closer < 0) open_on_to++;
+        if (m->from == m->to) {
+            /* the bar under it, if any, reaches past this one */
+            for (int k = nb - 1; k >= 0; k--) if (bars[k].node == m->to && bars[k].closer < 0) { bars[k].last = fmaxf(bars[k].last, ye + 10); break; }
+            bars[nb++] = (bar){ m->to, m->from, e, e, open_on_to, ye - 8, ye + 14, ye + 14 };
+        } else if (m->arrow == AR_SYNC || m->arrow == AR_NAV) {
+            bars[nb++] = (bar){ m->to, m->from, e, -1, open_on_to, y, -1, y };
+        } else if (m->arrow == AR_DEP) {
+            /* a reply ends the sender's bar for that caller, and those above it */
+            int k = nb - 1;
+            while (k >= 0 && !(bars[k].node == m->from && bars[k].caller == m->to && bars[k].closer < 0)) k--;
+            if (k >= 0)
+                for (int j = nb - 1; j >= k; j--) if (bars[j].node == m->from && bars[j].closer < 0) bar_end(&bars[j], e, j == k ? y : -1);
+        }
+    }
+    for (int k = 0; k < nb; k++) if (bars[k].closer < 0) bar_end(&bars[k], d->ne, -1);
+    *n = nb;
+    return bars;
+}
+
+static float bar_x(const doc *d, const bar *b) { return d->nodes[b->node].x + d->nodes[b->node].w / 2 - BAR_W / 2 + (float)b->depth * BAR_W / 2; }
+
+/* where a message at y leaves or meets node i's lifeline, coming from the side of x:
+   the edge of the deepest bar there, or the lifeline itself */
+static float lifeline_x(const doc *d, const bar *bars, int nb, int i, float y, float toward) {
+    const bar *best = NULL;
+    for (int k = 0; k < nb; k++) {
+        const bar *b = &bars[k];
+        if (b->node == i && y >= b->y0 - 0.5f && y <= b->y1 + 0.5f && (!best || b->depth > best->depth)) best = b;
+    }
+    float c = d->nodes[i].x + d->nodes[i].w / 2;
+    if (!best) return c;
+    float x0 = bar_x(d, best);
+    return toward >= c ? x0 + BAR_W : x0;
+}
+
 static void seq_layout(doc *d, const painter *p) {
     int any = 0;
     float top = 1e9f, right = -1e9f;
@@ -611,11 +711,18 @@ int dia_edge_path(const doc *d, int ei, float *xy, int max) {
     const node *a = &d->nodes[e->from], *b = &d->nodes[e->to];
     if (max < 8) return 0;
     if (dia_is_message(d, ei)) {
-        float ax = cx(a), bx = cx(b), y = e->y;
+        int nb;
+        bar *bars = activations(d, &nb);
+        float y = e->y;
         if (e->from == e->to) {
-            xy[0] = ax; xy[1] = y; xy[2] = ax + 44; xy[3] = y; xy[4] = ax + 44; xy[5] = y + 24; xy[6] = ax; xy[7] = y + 24;
+            float ax = lifeline_x(d, bars, nb, e->from, y - 1, 1e9f), bx = lifeline_x(d, bars, nb, e->from, y + SELF_H, 1e9f);
+            float out = fmaxf(ax, bx) + 34;
+            xy[0] = ax; xy[1] = y; xy[2] = out; xy[3] = y; xy[4] = out; xy[5] = y + SELF_H; xy[6] = bx; xy[7] = y + SELF_H;
+            free(bars);
             return 4;
         }
+        float ax = lifeline_x(d, bars, nb, e->from, y, cx(b)), bx = lifeline_x(d, bars, nb, e->to, y, cx(a));
+        free(bars);
         xy[0] = ax; xy[1] = y; xy[2] = bx; xy[3] = y;
         return 2;
     }
@@ -885,6 +992,17 @@ static void cylinder(const painter *p, float x, float y, float w, float h, float
     p->ellipse(p->ctx, x, y, w, cap, fill, lc, 1.3f);
 }
 
+/* a frame's name tag: drawn with the frame, and again over the lifelines' activation bars */
+static void frame_tag(const node *n, const painter *p) {
+    uint32_t fill = n->fill ? n->fill : def_fill(n->shape);
+    uint32_t lc = n->line ? n->line : INK, tc = n->text ? n->text : INK_TEXT;
+    float lw, hh = header_h(p, n, &lw);
+    float tw2 = lw + 22, th = hh + 8, x = n->x, y = n->y;
+    float tag[] = { x, y, x + tw2, y, x + tw2, y + th - 7, x + tw2 - 7, y + th, x, y + th };
+    p->poly(p->ctx, tag, 5, 1, fill ? fill : PAPER, lc, 1.2f);
+    title_block(p, n, x + 8, y + 4, tc);
+}
+
 static void draw_node(const doc *d, int i, const painter *p) {
     const node *n = &d->nodes[i];
     uint32_t fill = n->fill ? n->fill : def_fill(n->shape);
@@ -977,16 +1095,10 @@ static void draw_node(const doc *d, int i, const painter *p) {
         p->rect(p->ctx, x, y, w, h, 0, fill, lc, 1.4f);
         title_block(p, n, x + 12, y + 8, tc);
         break;
-    case SH_FRAME: {
+    case SH_FRAME:
         p->rect(p->ctx, x, y, w, h, 0, fill, lc, 1.2f);
-        float lw;
-        float hh = header_h(p, n, &lw);
-        float tw2 = lw + 22, th = hh + 8;
-        float tag[] = { x, y, x + tw2, y, x + tw2, y + th - 7, x + tw2 - 7, y + th, x, y + th };
-        p->poly(p->ctx, tag, 5, 1, fill ? fill : PAPER, lc, 1.2f);
-        title_block(p, n, x + 8, y + 4, tc);
+        frame_tag(n, p);
         break;
-    }
     case SH_LIFELINE:
         p->rect(p->ctx, x, y, w, h, 2, fill, lc, 1.3f);
         centred_block(p, n, x, y, w, h, tc, 0, lc);
@@ -1252,7 +1364,7 @@ static void draw_dividers(const doc *d, const painter *p) {
         else { float a = cx(&d->nodes[m->from]), b = cx(&d->nodes[m->to]); x0 = fminf(a, b) - 30; x1 = fmaxf(a, b) + 30; }
         uint32_t col = best >= 0 && d->nodes[best].line ? d->nodes[best].line : INK;
         dline(p, x0, y, x1, y, col, 1, 1);
-        text_at(p, x0 + 8, y + 2, m->divider, -1, FS_BODY, 0, INK_TEXT, -1);
+        label_box(p, x0 + 8, y + 2, m->divider, FS_BODY, INK_TEXT, -1);   /* on a backing, over the bars */
     }
 }
 
@@ -1274,6 +1386,20 @@ void dia_draw(const doc *d, const painter *p) {
             const node *nd = &d->nodes[i];
             dline(p, cx(nd), nd->y + nd->h, cx(nd), bottom, nd->line ? nd->line : 0xFF7A8794u, 1.1f, 1);
         }
+    /* activation bars over them, the deeper ones on top */
+    int nb;
+    bar *bars = activations(d, &nb);
+    for (int depth = 0, more = 1; more; depth++) {
+        more = 0;
+        for (int k = 0; k < nb; k++) {
+            if (bars[k].depth > depth) more = 1;
+            if (bars[k].depth != depth) continue;
+            const node *nd = &d->nodes[bars[k].node];
+            p->rect(p->ctx, bar_x(d, &bars[k]), bars[k].y0, BAR_W, bars[k].y1 - bars[k].y0, 0, PAPER, nd->line ? nd->line : INK, 1);
+        }
+    }
+    if (nb) for (int i = 0; i < d->nn; i++) if (dia_is_span_frame(d, i)) frame_tag(&d->nodes[i], p);
+    free(bars);
     for (int e = 0; e < d->ne; e++) draw_edge(d, e, p, 0);
     for (int k = first_leaf; k < n; k++) draw_node(d, order[k], p);
     draw_dividers(d, p);

@@ -7,7 +7,8 @@ export, and the command line all just work.
 
 ![a class diagram](docs/class.png)
 
-- **Diagrams:** class, object, sequence (with `alt`/`loop`/`opt` fragments),
+- **Diagrams:** class, object, sequence (with `alt`/`loop`/`opt` fragments
+  and activation bars worked out from the calls and replies),
   state machine, activity (with decisions and fork/join), use case, component,
   deployment and system architecture. 26 shapes and 10 kinds of connector, and
   any shape can go in any diagram.
@@ -136,7 +137,7 @@ Version 0.3. It works and is tested on Linux (X11) and with the Windows build
 under Wine; it hasn't been tried on a real Windows machine yet. On macOS the
 command line runs, with its tests, on Apple Silicon and Intel Macs in CI; the
 editor needs a macOS platform in hxui, which it doesn't have yet. Not done yet:
-activation bars on lifelines, edge bend points you drag by hand, and rich text.
+edge bend points you drag by hand, and rich text.
 
 ## Releases and nightlies
 

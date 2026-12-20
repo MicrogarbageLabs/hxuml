@@ -325,6 +325,14 @@ node Check frame "alt [password ok]" span m5 m7
   the guard: `"loop [for each item]"`. Put the frame's `node` line **after**
   the edges. For `alt` with an else branch, put `else "[guard]"` on the first
   message of the else branch. Frames can nest.
+- **Activation bars** are drawn for you from the messages; there is nothing
+  to write. A `=>` call or a `->` message starts a bar on the receiver, and a
+  `..>` reply from it back to the sender ends it (and any bars stacked on
+  it). A self-message stacks a short bar. A bar nothing ends stops just
+  after the last message its participant takes part in. In an `alt`, each
+  `else` branch starts from where the previous branch started, so a reply
+  in each branch ends the same bar. So: **answer every `=>` call with a
+  `..>` reply** where the call returns.
 - Notes go to the right; tie them to a participant with `..`.
 
 ### State machine

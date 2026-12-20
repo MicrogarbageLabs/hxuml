@@ -372,6 +372,53 @@ HXTEST(hit_testing) {
     doc_free(&d);
 }
 
+/* activation bars show in where messages meet the lifelines: at a bar's edge, 5 from the middle,
+   or at the lifeline itself */
+static float msg_x(const doc *d, int e, int end) {
+    float xy[16];
+    dia_edge_path(d, e, xy, 16);
+    return end ? xy[2] : xy[0];
+}
+
+HXTEST(activation_bars) {
+    doc d;
+    char err[1024];
+    HXREQUIRE_EQ_INT(parse(&d,
+        "diagram sequence\n"
+        "node A lifeline at 0 0 size 100 40\n"
+        "node B lifeline at 200 0 size 100 40\n"
+        "node C lifeline at 400 0 size 100 40\n"
+        "A => B \"call\"\n"                 /* 0: B's bar starts */
+        "B => C \"deeper\"\n"               /* 1: C's starts */
+        "C ..> B \"back\"\n"                /* 2: ends C's */
+        "B ..> A \"done\"\n"                /* 3: ends B's */
+        "C ..> A \"stray\"\n"               /* 4: no bar: from the lifeline */
+        "A => B \"again\" id m5\n"          /* 5 */
+        "B ..> A \"yes\" id m6\n"           /* 6: ends B's ... */
+        "B ..> A \"no\" id m7 else \"[no]\"\n"   /* 7: ... which the else opens again: ends it here */
+        "node F frame \"alt [yes]\" span m5 m7\n", err), 0);
+    dia_update(&d, &M);
+    HXCHECK(fabsf(msg_x(&d, 0, 0) - 50) < 0.1f);    /* A isn't active: its lifeline */
+    HXCHECK(fabsf(msg_x(&d, 0, 1) - 245) < 0.1f);   /* B's bar's left edge */
+    HXCHECK(fabsf(msg_x(&d, 1, 0) - 255) < 0.1f);   /* leaves from its right edge */
+    HXCHECK(fabsf(msg_x(&d, 1, 1) - 445) < 0.1f);
+    HXCHECK(fabsf(msg_x(&d, 2, 0) - 445) < 0.1f);   /* the reply leaves C's bar as it ends */
+    HXCHECK(fabsf(msg_x(&d, 3, 0) - 245) < 0.1f);
+    HXCHECK(fabsf(msg_x(&d, 4, 0) - 450) < 0.1f);   /* no bar */
+    HXCHECK(fabsf(msg_x(&d, 7, 0) - 245) < 0.1f);   /* the else branch's reply still has B's bar */
+    doc_free(&d);
+
+    /* a self-call stacks a bar half a bar to the right */
+    HXREQUIRE_EQ_INT(parse(&d, "diagram sequence\nnode A lifeline at 0 0 size 100 40\nnode B lifeline at 200 0 size 100 40\n"
+                               "A => B\nB -> B \"self\"\n", err), 0);
+    dia_update(&d, &M);
+    float xy[16];
+    HXREQUIRE_EQ_INT(dia_edge_path(&d, 1, xy, 16), 4);
+    HXCHECK(fabsf(xy[0] - 255) < 0.1f);              /* out of the bar under it */
+    HXCHECK(fabsf(xy[6] - 260) < 0.1f);              /* back into the stacked one */
+    doc_free(&d);
+}
+
 HXTEST(png) {
     uint32_t px[6] = { 0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu, 0x80FFFFFFu, 0, 0xFF123456u };
     size_t n;
