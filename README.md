@@ -132,7 +132,7 @@ hxuml --play tutorials/state-machine.rec # open the editor and play a tutorial
 
 ## Status
 
-Version 0.2. It works and is tested on Linux (X11) and with the Windows build
+Version 0.3. It works and is tested on Linux (X11) and with the Windows build
 under Wine; it hasn't been tried on a real Windows machine yet. On macOS the
 command line runs, with its tests, on Apple Silicon and Intel Macs in CI; the
 editor needs a macOS platform in hxui, which it doesn't have yet. Not done yet:
