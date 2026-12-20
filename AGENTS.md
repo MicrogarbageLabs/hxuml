@@ -200,6 +200,7 @@ Edge settings, after the label:
 | `tail "text"` | text near FROM: a multiplicity (`1`, `0..*`) or a role |
 | `head "text"` | text near TO |
 | `route ortho` | right-angle route instead of a straight line |
+| `via X Y X Y ...` | bend points the line goes through, in order from FROM to TO. **Leave it out**; a person drags bends in the editor, and a saved file keeps them. With `route ortho` the line turns corners between them |
 | `id NAME` | a name for the edge. In sequence diagrams, frames refer to messages by it |
 | `at Y` | sequence message: its height. **Leave it out**; messages go down in the order written |
 | `else "[guard]"` | sequence message: draws a dashed divider above it in its frame, labelled with the guard (the next operand of an `alt`) |
@@ -514,6 +515,8 @@ the diagram over.
 | `/view/canvas#ID` | the node with that ID |
 | `/view/canvas#ID.link` | its blue connect dot (the node must be selected: click it first) |
 | `/view/canvas#FROM>TO` | the middle of the line from FROM to TO |
+| `/view/canvas#FROM>TO.dot1` | on the selected line, the first dot that makes a bend (one halfway along each leg) |
+| `/view/canvas#FROM>TO.bend1` | on the selected line, its first bend point |
 | `/side/palette#SHAPE` | a palette row, by shape name (`class`, `state`, `start`...), scrolled into view |
 | `/side/palette#ARROW` | a connector row, by arrow (`->`, `-\|>`...) |
 | `/menubar#File` | a menu title |
@@ -537,7 +540,7 @@ the diagram over.
 - Every edge's ends are IDs of nodes, spelled exactly the same (IDs are case-sensitive).
 - IDs have no spaces. Labels with spaces are in quotes, right after the shape.
 - Body lines start with `|`. Compartments are separated with `|--`.
-- No `at` or `size` unless you are keeping positions from an existing file.
+- No `at`, `size` or `via` unless you are keeping them from an existing file.
 - In sequence diagrams: participants are declared first, in left-to-right
   order, edges are written in time order, and frames list their messages with
   `span` (and the messages have `id`s).

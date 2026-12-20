@@ -304,6 +304,7 @@ void context_menu(app *a, hxu_unit gx, hxu_unit gy, int ni, int ei) {
         n = sep(m, n);
         n = add(m, n, "Right-Angle Route", NULL, cmd_ortho, 0, 1, e->ortho);
         n = add(m, n, "Reverse Direction", NULL, cmd_reverse, 0, 1, -1);
+        n = add(m, n, "Straighten (Remove Bends)", NULL, cmd_straighten, 0, e->nvia > 0, -1);
         n = add(m, n, "Delete", "Delete", cmd_delete, 0, 1, -1);
     } else if (ni >= 0) {
         const node *nd = &a->d.nodes[ni];

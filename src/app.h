@@ -52,7 +52,7 @@ typedef struct {
     intptr_t arg;
 } mitem;
 
-enum { MODE_NONE, MODE_MOVE, MODE_RUBBER, MODE_PAN, MODE_RESIZE, MODE_CONNECT, MODE_MSG, MODE_DROP };
+enum { MODE_NONE, MODE_MOVE, MODE_RUBBER, MODE_PAN, MODE_RESIZE, MODE_CONNECT, MODE_MSG, MODE_DROP, MODE_BEND };
 enum { ED_OFF, ED_NODE, ED_EDGE, ED_PROMPT };
 
 struct app {
@@ -91,6 +91,8 @@ struct app {
     float         pan_ox, pan_oy;
     int           drag_node, hover_node, moved;
     float        *start_xy;                         /* per node, at the start of a move */
+    float       **via0; int nvia0;                  /* per edge, its bend points at the start of a move */
+    int           bend_k, bend_new;                 /* the bend point being dragged; made by this drag */
     uint64_t      last_click_us;
     float         last_click_x, last_click_y;
     int           space_down;
@@ -177,6 +179,7 @@ void  cmd_grid(app *a, intptr_t arg);
 void  cmd_arrow(app *a, intptr_t arrow);
 void  cmd_ortho(app *a, intptr_t arg);
 void  cmd_reverse(app *a, intptr_t arg);
+void  cmd_straighten(app *a, intptr_t arg);
 void  cmd_fill(app *a, intptr_t color);
 void  cmd_shape(app *a, intptr_t shape);
 void  cmd_reset_size(app *a, intptr_t arg);

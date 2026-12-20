@@ -101,6 +101,7 @@ build/hxuml examples/sequence.hxuml
 | Drag the blue dot beside a node onto another node | connect them with the connector chosen at the bottom of the palette |
 | Drag the blue dot into empty space | make a new node of the same kind, connected |
 | Double-click a line | edit its label (`from: 1` / `to: 0..*` lines add multiplicities) |
+| Click a line, then drag a dot on it | bend it there; drag a square to move a bend, double-click a square to remove it, or right-click > Straighten to remove them all |
 | Right-click | change a line's kind, reverse it, route it at right angles; change a node's colour or shape |
 | Drag a node into a package, cloud, server or boundary | put it inside; drag it out to take it out |
 | Drag a sequence message up or down | move it (the messages after it follow) |
@@ -137,7 +138,7 @@ Version 0.3. It works and is tested on Linux (X11) and with the Windows build
 under Wine; it hasn't been tried on a real Windows machine yet. On macOS the
 command line runs, with its tests, on Apple Silicon and Intel Macs in CI; the
 editor needs a macOS platform in hxui, which it doesn't have yet. Not done yet:
-edge bend points you drag by hand, and rich text.
+rich text.
 
 ## Releases and nightlies
 

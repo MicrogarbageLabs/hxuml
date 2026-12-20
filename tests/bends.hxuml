@@ -1,0 +1,9 @@
+hxuml 1
+title "Bend points (tests/bends.rec)"
+
+node A rect at 40 40
+node B rect at 440 40
+node C text "here" at 220 240
+node D text "there" at 300 300
+
+edge A -> B

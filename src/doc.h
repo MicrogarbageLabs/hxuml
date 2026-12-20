@@ -73,7 +73,11 @@ typedef struct {
     int      has_y;
     uint32_t line;
     char    *divider;        /* sequence message: an "else" divider above it in its frame, with this guard */
+    float   *via;            /* bend points, from `from` to `to`: x0 y0 x1 y1 ... (absolute diagram units) */
+    int      nvia;           /* how many points */
 } edge;
+
+#define DOC_MAX_VIA 30           /* bend points on one edge */
 
 typedef struct {
     char *sheet;             /* the sheet's name in a file of several ("" for none) */
@@ -119,6 +123,9 @@ void  doc_move(doc *d, int i, float dx, float dy);       /* with everything insi
 /* Merge src into d (ids renamed when taken); returns the first new node's index. */
 int   doc_merge(doc *d, const doc *src);
 int   doc_find_edge(const doc *d, const char *id);       /* by its id, -1 if none */
+int   doc_via_insert(edge *e, int k, float x, float y);  /* a bend point before point k (0..nvia); its index, -1 if full */
+void  doc_via_remove(edge *e, int k);
+void  doc_via_clear(edge *e);
 
 /* colours: "#RRGGBB", "#RGB" or a few names; 0 if not one */
 uint32_t parse_color(const char *s);

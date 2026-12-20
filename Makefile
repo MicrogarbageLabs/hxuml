@@ -7,7 +7,8 @@
 #                    checked; HXCI_ARGS adds options (--affected, --junit FILE, -j N)
 #   make test-alone  the same tests without hxci: one process, every test, in order
 #   make test-gui    the editor driven by tests/edit.rec (drag in, type, connect, relabel, save)
-#                    and tests/sheets.rec (add, rename, reorder sheets); needs a display
+#                    tests/sheets.rec (add, rename, reorder sheets) and tests/bends.rec (bend
+#                    points: make, move, remove, carry along); needs a display
 #   make test-tutorials  every tutorial played in real time (about 1.5 minutes): it must miss nothing
 #                    and leave the diagram it describes; needs a display
 #   make examples    every example exported to build/examples/*.svg and *.png
@@ -94,7 +95,9 @@ test-gui: $(B)/hxuml
 	grep -q '^sheet "Order states"' $(B)/test-sheets.out
 	grep -q '^sheets: 3, showing 1' $(B)/test-sheets.out
 	grep -q '^node Customer class' $(B)/test-sheets.out
-	@echo "test-gui: ok (screenshots in $(B)/test-gui.png and $(B)/test-sheets.png)"
+	HXUML_DUMP=1 $(B)/hxuml tests/bends.hxuml --replay tests/bends.rec --shot $(B)/test-bends.png 2> $(B)/test-bends.out
+	grep -q '^edge A -> B via 330 310$$' $(B)/test-bends.out
+	@echo "test-gui: ok (screenshots in $(B)/test-gui.png, test-sheets.png and test-bends.png)"
 
 test-tutorials: $(B)/hxuml
 	HXUML_DUMP=1 $(B)/hxuml --play tutorials/first-class-diagram.rec --shot $(B)/tut1.png 2> $(B)/tut1.out

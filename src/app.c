@@ -482,7 +482,10 @@ static int paste_text(app *a, const char *text, float x, float y, float offset) 
     float dx = positioned ? offset : x - (x0 + x1) / 2, dy = positioned ? offset : y - (y0 + y1) / 2;
     if (!a->d.nn) { dx = positioned ? 0 : 40 - x0; dy = positioned ? 0 : 40 - y0; }
     for (int i = 0; i < in.nn; i++) { in.nodes[i].x += dx; in.nodes[i].y += dy; in.nodes[i].has_pos = 1; }
-    for (int e = 0; e < in.ne; e++) if (in.edges[e].has_y) in.edges[e].y += dy;
+    for (int e = 0; e < in.ne; e++) {
+        if (in.edges[e].has_y) in.edges[e].y += dy;
+        for (int k = 0; k < in.edges[e].nvia; k++) { in.edges[e].via[2 * k] += dx; in.edges[e].via[2 * k + 1] += dy; }
+    }
     int first = doc_merge(&a->d, &in);
     app_select_none(a);
     app_sel_grow(a);
@@ -612,6 +615,15 @@ void cmd_reverse(app *a, intptr_t arg) {
     edge *e = &a->d.edges[a->sel_edge];
     int t = e->from; e->from = e->to; e->to = t;
     char *s = e->head; e->head = e->tail; e->tail = s;
+    for (int lo = 0, hi = e->nvia - 1; lo < hi; lo++, hi--)     /* the bends run from the new start */
+        for (int c = 0; c < 2; c++) { float v = e->via[2 * lo + c]; e->via[2 * lo + c] = e->via[2 * hi + c]; e->via[2 * hi + c] = v; }
+    app_changed(a);
+}
+
+void cmd_straighten(app *a, intptr_t arg) {
+    (void)arg;
+    if (a->sel_edge < 0 || !a->d.edges[a->sel_edge].nvia) return;
+    doc_via_clear(&a->d.edges[a->sel_edge]);
     app_changed(a);
 }
 
@@ -810,6 +822,8 @@ int app_main(const char *path, const char *shot, const char *replay, const char 
     doc_free(&a->d);
     clear_stack(a->undo, &a->nundo); clear_stack(a->redo, &a->nredo);
     free(a->undo); free(a->redo); free(a->sel); free(a->start_xy);
+    for (int e = 0; e < a->nvia0; e++) free(a->via0[e]);
+    free(a->via0);
     free(a->file); free(a->saved); free(a->mitems); free(a->ed_text); free(a->ed_caption); free(a->shot);
     free(a);
     return rc;

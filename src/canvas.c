@@ -4,6 +4,7 @@
 #include "util.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -47,6 +48,53 @@ static int on_resize(app *a, int i, hxu_unit x, hxu_unit y) {
     return x >= r.x + r.w - HANDLE && x <= r.x + r.w + HANDLE / 2 && y >= r.y + r.h - HANDLE && y <= r.y + r.h + HANDLE / 2;
 }
 
+/* ---- bend points: the selected edge's squares (its bends) and dots (halfway along each leg, to make one) ---- */
+
+#define BEND_R HXU_DP(5)
+
+static int bendable(app *a, int e) {
+    return e >= 0 && e < a->d.ne && !dia_is_message(&a->d, e) && a->d.edges[e].from != a->d.edges[e].to;
+}
+
+/* the dots: the middle of each leg of the route, and the bend point a new one there would be (its index) */
+static int add_spots(app *a, int e, float *xy, int *at, int max) {
+    float p[DIA_PATH_MAX];
+    int n = dia_edge_path(&a->d, e, p, DIA_PATH_MAX), vi = 0, k = 0;
+    const edge *ed = &a->d.edges[e];
+    for (int j = 0; j + 1 < n && k < max; j++) {
+        if (j > 0 && vi < ed->nvia && fabsf(p[2 * j] - ed->via[2 * vi]) < 0.01f && fabsf(p[2 * j + 1] - ed->via[2 * vi + 1]) < 0.01f) vi++;
+        float len = hypotf(p[2 * j + 2] - p[2 * j], p[2 * j + 3] - p[2 * j + 1]);
+        if (len * a->zoom < 24) continue;            /* too short to hold a dot apart from its ends */
+        xy[2 * k] = (p[2 * j] + p[2 * j + 2]) / 2;
+        xy[2 * k + 1] = (p[2 * j + 1] + p[2 * j + 3]) / 2;
+        at[k++] = vi;
+    }
+    return k;
+}
+
+static int near_view(app *a, float dx, float dy, hxu_unit px, hxu_unit py) {
+    hxu_unit x = doc_to_view_x(a, dx), y = doc_to_view_y(a, dy);
+    float ex = HXU_TO_DP(px - x), ey = HXU_TO_DP(py - y), r = HXU_TO_DP(BEND_R) + 3;
+    return ex * ex + ey * ey <= r * r;
+}
+
+static int bend_at(app *a, hxu_unit px, hxu_unit py) {
+    if (!bendable(a, a->sel_edge)) return -1;
+    const edge *e = &a->d.edges[a->sel_edge];
+    for (int k = e->nvia - 1; k >= 0; k--) if (near_view(a, e->via[2 * k], e->via[2 * k + 1], px, py)) return k;
+    return -1;
+}
+
+/* a dot under the pointer: the index the new bend point would have, -1 for none */
+static int add_at(app *a, hxu_unit px, hxu_unit py, float *x, float *y) {
+    if (!bendable(a, a->sel_edge)) return -1;
+    float xy[2 * (DOC_MAX_VIA + 8)];
+    int at[DOC_MAX_VIA + 8];
+    int n = add_spots(a, a->sel_edge, xy, at, DOC_MAX_VIA + 8);
+    for (int k = 0; k < n; k++) if (near_view(a, xy[2 * k], xy[2 * k + 1], px, py)) { *x = xy[2 * k]; *y = xy[2 * k + 1]; return at[k]; }
+    return -1;
+}
+
 /* ---- drawing ----------------------------------------------------------------------------------- */
 
 static void canvas_draw(hxu_surface *s, hxu_canvas *c) {
@@ -72,8 +120,8 @@ static void canvas_draw(hxu_surface *s, hxu_canvas *c) {
 
     /* the selected edge */
     if (a->sel_edge >= 0 && a->sel_edge < a->d.ne) {
-        float xy[16];
-        int n = dia_edge_path(&a->d, a->sel_edge, xy, 16);
+        float xy[DIA_PATH_MAX];
+        int n = dia_edge_path(&a->d, a->sel_edge, xy, DIA_PATH_MAX);
         for (int i = 1; i < n; i++)
             hxu_line(c, doc_to_view_x(a, xy[2 * i - 2]), doc_to_view_y(a, xy[2 * i - 1]), doc_to_view_x(a, xy[2 * i]), doc_to_view_y(a, xy[2 * i + 1]),
                      HXU_DP(6), HXU_CAP_ROUND, 0x553D8BFFu);
@@ -81,6 +129,24 @@ static void canvas_draw(hxu_surface *s, hxu_canvas *c) {
             hxu_unit x = doc_to_view_x(a, xy[2 * k]), y = doc_to_view_y(a, xy[2 * k + 1]);
             hxu_fill_ellipse(c, (hxu_rect){ x - HXU_DP(4), y - HXU_DP(4), HXU_DP(8), HXU_DP(8) }, C_PICK);
             if (n < 2) break;
+        }
+        if (bendable(a, a->sel_edge) && a->mode != MODE_MOVE) {
+            const edge *ed = &a->d.edges[a->sel_edge];
+            if (a->mode != MODE_BEND) {
+                float dots[2 * (DOC_MAX_VIA + 8)];
+                int at[DOC_MAX_VIA + 8];
+                int nd = add_spots(a, a->sel_edge, dots, at, DOC_MAX_VIA + 8);
+                for (int k = 0; k < nd; k++) {
+                    hxu_rect r = { doc_to_view_x(a, dots[2 * k]) - HXU_DP(3.5f), doc_to_view_y(a, dots[2 * k + 1]) - HXU_DP(3.5f), HXU_DP(7), HXU_DP(7) };
+                    hxu_fill_ellipse(c, r, 0xFFFFFFFFu);
+                    hxu_stroke_ellipse(c, r, HXU_DP(1.3f), C_PICK);
+                }
+            }
+            for (int k = 0; k < ed->nvia; k++) {
+                hxu_rect r = { doc_to_view_x(a, ed->via[2 * k]) - BEND_R, doc_to_view_y(a, ed->via[2 * k + 1]) - BEND_R, 2 * BEND_R, 2 * BEND_R };
+                hxu_fill(c, r, HXU_DP(1.5f), 0xFFFFFFFFu);
+                hxu_stroke(c, r, HXU_DP(1.5f), HXU_DP(1.6f), C_PICK);
+            }
         }
     }
     /* selected nodes */
@@ -133,6 +199,14 @@ static void canvas_draw(hxu_surface *s, hxu_canvas *c) {
 static void start_move(app *a) {
     app_sel_grow(a);
     for (int i = 0; i < a->d.nn; i++) { a->start_xy[2 * i] = a->d.nodes[i].x; a->start_xy[2 * i + 1] = a->d.nodes[i].y; }
+    for (int e = 0; e < a->nvia0; e++) free(a->via0[e]);
+    a->nvia0 = a->d.ne;
+    a->via0 = xrealloc(a->via0, sizeof(float *) * (size_t)(a->nvia0 + 1));
+    for (int e = 0; e < a->d.ne; e++) {
+        const edge *ed = &a->d.edges[e];
+        a->via0[e] = ed->nvia ? xmalloc(sizeof(float) * 2 * (size_t)ed->nvia) : NULL;
+        if (ed->nvia) memcpy(a->via0[e], ed->via, sizeof(float) * 2 * (size_t)ed->nvia);
+    }
     a->moved = 0;
 }
 
@@ -140,6 +214,22 @@ static int is_mover(app *a, int i) {
     if (!a->sel[i] || !movable(a, i)) return 0;
     for (int p = a->d.nodes[i].parent, k = 0; p >= 0 && k < a->d.nn; p = a->d.nodes[p].parent, k++) if (a->sel[p]) return 0;
     return 1;
+}
+
+/* node k goes with the nodes being moved */
+static int moving(app *a, int k) {
+    for (int i = 0; i < a->d.nn; i++) if (is_mover(a, i) && doc_is_inside(&a->d, k, i)) return 1;
+    return 0;
+}
+
+/* an edge whose two ends both move takes its bends along; base: where they started (NULL: where they are) */
+static void move_bends(app *a, float dx, float dy, int from_start) {
+    for (int e = 0; e < a->d.ne; e++) {
+        edge *ed = &a->d.edges[e];
+        if (!ed->nvia || !moving(a, ed->from) || !moving(a, ed->to)) continue;
+        const float *base = from_start && e < a->nvia0 && a->via0[e] ? a->via0[e] : ed->via;
+        for (int k = 0; k < ed->nvia; k++) { ed->via[2 * k] = base[2 * k] + dx; ed->via[2 * k + 1] = base[2 * k + 1] + dy; }
+    }
 }
 
 static void move_to(app *a, float dx, float dy) {
@@ -153,6 +243,7 @@ static void move_to(app *a, float dx, float dy) {
         node *n = &a->d.nodes[i];
         doc_move(&a->d, i, a->start_xy[2 * i] + dx - n->x, a->start_xy[2 * i + 1] + dy - n->y);
     }
+    move_bends(a, dx, dy, 1);
 }
 
 /* after a move: each moved node belongs to the container its centre landed in */
@@ -218,6 +309,13 @@ static void connect_to(app *a, float x, float y) {
 }
 
 static void double_click(app *a, float x, float y) {
+    int b = bend_at(a, doc_to_view_x(a, x), doc_to_view_y(a, y));
+    if (b >= 0) {
+        doc_via_remove(&a->d.edges[a->sel_edge], b);
+        app_changed(a);
+        app_status(a, 0, "removed a bend point");
+        return;
+    }
     int i = dia_node_at(&a->d, x, y);
     int e = i < 0 ? dia_edge_at(&a->d, x, y, 6 / a->zoom) : -1;
     if (i >= 0) { app_select_none(a); app_sel_grow(a); a->sel[i] = 1; editor_open_node(a, i); }
@@ -259,7 +357,23 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
         }
         if (p->button != HXU_BUTTON_LEFT) return 1;
         uint64_t now = hxu_time_us(a->ui);
-        if (now - a->last_click_us < 450000 && fabsf(x - a->last_click_x) * a->zoom < 5 && fabsf(y - a->last_click_y) * a->zoom < 5) {
+        int twice = now - a->last_click_us < 450000 && fabsf(x - a->last_click_x) * a->zoom < 5 && fabsf(y - a->last_click_y) * a->zoom < 5;
+        /* a dot on the selected line: a new bend, even straight after the click that selected the line
+           (if the pointer doesn't move, a double-click still edits the label) */
+        float bx, by;
+        int bk = bend_at(a, p->x, p->y) < 0 ? add_at(a, p->x, p->y, &bx, &by) : -1;
+        if (bk >= 0 && (bk = doc_via_insert(&a->d.edges[a->sel_edge], bk, bx, by)) >= 0) {
+            a->mode = MODE_BEND;
+            a->bend_k = bk;
+            a->bend_new = twice ? 2 : 1;
+            a->moved = 0;
+            a->last_click_us = twice ? 0 : now;
+            a->last_click_x = x; a->last_click_y = y;
+            hxu_set_cursor(a->ui, HXU_CURSOR_MOVE);
+            hxu_invalidate(s);
+            return 1;
+        }
+        if (twice) {
             a->last_click_us = 0;
             a->mode = MODE_NONE;
             double_click(a, x, y);
@@ -267,6 +381,16 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
         }
         a->last_click_us = now;
         a->last_click_x = x; a->last_click_y = y;
+        bk = bend_at(a, p->x, p->y);
+        if (bk >= 0) {
+            a->bend_new = 0;
+            a->mode = MODE_BEND;
+            a->bend_k = bk;
+            a->moved = 0;
+            hxu_set_cursor(a->ui, HXU_CURSOR_MOVE);
+            hxu_invalidate(s);
+            return 1;
+        }
         int one = single_sel(a);
         if (on_resize(a, one, p->x, p->y)) {
             a->mode = MODE_RESIZE;
@@ -298,6 +422,7 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
             app_select_none(a);
             a->sel_edge = ed;
             if (dia_is_message(&a->d, ed)) { a->mode = MODE_MSG; a->drag_node = ed; a->moved = 0; }
+            else if (bendable(a, ed)) app_status(a, 0, "drag a dot on the line to bend it there, drag a square to move a bend, double-click a square to remove it");
             hxu_invalidate(s);
             return 1;
         }
@@ -318,7 +443,9 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
             if (keep) i = a->hover_node;
             if (i != a->hover_node) { a->hover_node = i; hxu_invalidate(s); }
             int one = single_sel(a);
-            int cur = on_resize(a, one, p->x, p->y) ? HXU_CURSOR_RESIZE_NWSE
+            float hx, hy;
+            int cur = bend_at(a, p->x, p->y) >= 0 || add_at(a, p->x, p->y, &hx, &hy) >= 0 ? HXU_CURSOR_MOVE
+                    : on_resize(a, one, p->x, p->y) ? HXU_CURSOR_RESIZE_NWSE
                     : on_link(a, link_node(a), p->x, p->y) ? HXU_CURSOR_CROSSHAIR : HXU_CURSOR_ARROW;
             hxu_set_cursor(a->ui, cur);
             return 1;
@@ -351,6 +478,15 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
             break;
         }
         case MODE_CONNECT: if (hypotf(x - a->down_x, y - a->down_y) * a->zoom > 8) a->moved = 1; break;
+        case MODE_BEND: {
+            if (!a->moved && hypotf(x - a->down_x, y - a->down_y) * a->zoom < 3) return 1;
+            edge *ed = &a->d.edges[a->sel_edge];
+            if (a->bend_k >= ed->nvia) break;
+            ed->via[2 * a->bend_k] = a->snap ? roundf(x / 10) * 10 : x;
+            ed->via[2 * a->bend_k + 1] = a->snap ? roundf(y / 10) * 10 : y;
+            a->moved = 1;
+            break;
+        }
         }
         hxu_invalidate(s);
         return 1;
@@ -370,6 +506,13 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
         case MODE_RESIZE: app_changed(a); break;
         case MODE_MSG: if (a->moved) app_changed(a); break;
         case MODE_CONNECT: connect_to(a, x, y); break;
+        case MODE_BEND:
+            if (a->moved) app_changed(a);
+            else if (a->bend_new) {
+                doc_via_remove(&a->d.edges[a->sel_edge], a->bend_k);   /* a click on a dot: no bend */
+                if (a->bend_new == 2) editor_open_edge(a, a->sel_edge);
+            }
+            break;
         case MODE_RUBBER: {
             float x0 = fminf(a->down_x, x), y0 = fminf(a->down_y, y), x1 = fmaxf(a->down_x, x), y1 = fmaxf(a->down_y, y);
             for (int i = 0; i < a->d.nn; i++) {
@@ -424,7 +567,9 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
         default: return 0;
         }
         int any = 0;
-        for (int i = 0; i < a->d.nn; i++) if (is_mover(a, i)) { doc_move(&a->d, i, dx, dy); any = 1; }
+        for (int i = 0; i < a->d.nn; i++) if (is_mover(a, i)) any = 1;
+        if (any) move_bends(a, dx, dy, 0);
+        for (int i = 0; i < a->d.nn; i++) if (is_mover(a, i)) doc_move(&a->d, i, dx, dy);
         if (!any && a->sel_edge >= 0 && dia_is_message(&a->d, a->sel_edge)) {
             a->d.edges[a->sel_edge].y += dy; a->d.edges[a->sel_edge].has_y = 1; any = 1;
         }
@@ -449,7 +594,8 @@ void canvas_build(app *a) {
 
 /* ---- spots, for tutorials ------------------------------------------------------------------------ */
 
-/* ID: a node; ID.link: its connect dot; FROM>TO: the middle of the first line between them */
+/* ID: a node; ID.link: its connect dot; FROM>TO: the middle of the first line between them;
+   FROM>TO.bendN, FROM>TO.dotN: that line's Nth bend point, or the Nth dot that makes one (the line must be selected) */
 int canvas_spot(app *a, const char *name, hxu_rect *r) {
     char id[128];
     const char *gt = strchr(name, '>');
@@ -457,11 +603,29 @@ int canvas_spot(app *a, const char *name, hxu_rect *r) {
         size_t n = (size_t)(gt - name);
         if (n >= sizeof id) return -1;
         memcpy(id, name, n); id[n] = 0;
-        int f = doc_find(&a->d, id), t = doc_find(&a->d, gt + 1);
+        /* FROM>TO.bendN: its Nth bend point's square; FROM>TO.dotN: the Nth dot that makes one */
+        char to[128];
+        snprintf(to, sizeof to, "%s", gt + 1);
+        int bend = 0, dot = 0;
+        char *suffix = strrchr(to, '.');
+        if (suffix && !strncmp(suffix, ".bend", 5) && atoi(suffix + 5) > 0) { bend = atoi(suffix + 5); *suffix = 0; }
+        else if (suffix && !strncmp(suffix, ".dot", 4) && atoi(suffix + 4) > 0) { dot = atoi(suffix + 4); *suffix = 0; }
+        int f = doc_find(&a->d, id), t = doc_find(&a->d, to);
         for (int e = 0; f >= 0 && t >= 0 && e < a->d.ne; e++) {
             if (a->d.edges[e].from != f || a->d.edges[e].to != t) continue;
-            float xy[64];
-            int np = dia_edge_path(&a->d, e, xy, 64);
+            if (bend || dot) {
+                float pt[2 * (DOC_MAX_VIA + 8)];
+                int at[DOC_MAX_VIA + 8], np = 0;
+                const float *xy = pt;
+                if (bend) { np = a->d.edges[e].nvia; xy = a->d.edges[e].via; }
+                else np = add_spots(a, e, pt, at, DOC_MAX_VIA + 8);
+                int k = (bend ? bend : dot) - 1;
+                if (k >= np) return -1;
+                *r = (hxu_rect){ doc_to_view_x(a, xy[2 * k]) - HXU_DP(3), doc_to_view_y(a, xy[2 * k + 1]) - HXU_DP(3), HXU_DP(6), HXU_DP(6) };
+                return 0;
+            }
+            float xy[DIA_PATH_MAX];
+            int np = dia_edge_path(&a->d, e, xy, DIA_PATH_MAX);
             if (np < 2) return -1;
             float total = 0, run = 0;
             for (int k = 1; k < np; k++) total += hypotf(xy[2 * k] - xy[2 * k - 2], xy[2 * k + 1] - xy[2 * k - 1]);

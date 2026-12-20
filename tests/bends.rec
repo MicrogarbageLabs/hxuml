@@ -1,0 +1,17 @@
+# hxui 2
+# Bend points: select the line from A to B, drag its dot down to make a bend,
+# drag the new bend, make a second from a dot, remove the first with a
+# double-click, then select everything and nudge it right by 10: the bend goes along.
++10 move /view/canvas#A>B 0.5 0.5 10
++5 click
++10 move /view/canvas#A>B.dot1 0.5 0.5 10
++5 dragto /view/canvas#C 0.5 0.5 20
++10 move /view/canvas#A>B.bend1 0.5 0.5 10
++5 dragto /view/canvas#D 0.5 0.5 20
++10 move /view/canvas#A>B.dot2 0.5 0.5 10
++5 dragto /view/canvas#C 0.5 0.5 20
++10 move /view/canvas#A>B.bend2 0.5 0.5 10
++5 click 1 2
++10 press ctrl+a
++5 press shift+right
++20 wait

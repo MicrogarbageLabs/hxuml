@@ -672,7 +672,7 @@ void dia_update(doc *d, const painter *p) {
 
 void dia_relayout(doc *d, const painter *p) {
     for (int i = 0; i < d->nn; i++) d->nodes[i].has_pos = 0;
-    for (int e = 0; e < d->ne; e++) d->edges[e].has_y = 0;
+    for (int e = 0; e < d->ne; e++) { d->edges[e].has_y = 0; doc_via_clear(&d->edges[e]); }
     dia_update(d, p);
 }
 
@@ -706,6 +706,28 @@ static void clip_out(const node *n, float tx, float ty, float *ox, float *oy) {
     *oy = y + dy * t;
 }
 
+/* through the bend points; at right angles, turning between each two, if ortho */
+static int bent_path(const doc *d, const edge *e, float *xy, int max) {
+    const node *a = &d->nodes[e->from], *b = &d->nodes[e->to];
+    int n = 0, cap = max / 2;
+    float px = cx(a), py = cy(a);
+    xy[n * 2] = px; xy[n * 2 + 1] = py; n++;
+    for (int k = 0; k <= e->nvia && n < cap - 1; k++) {
+        float qx = k < e->nvia ? e->via[2 * k] : cx(b), qy = k < e->nvia ? e->via[2 * k + 1] : cy(b);
+        if (e->ortho && fabsf(qx - px) > 0.5f && fabsf(qy - py) > 0.5f && n < cap - 2) {
+            /* across, then down; the last turn into the target goes the other way so it meets it square */
+            int last = k == e->nvia;
+            xy[n * 2] = last ? px : qx; xy[n * 2 + 1] = last ? qy : py; n++;
+        }
+        xy[n * 2] = qx; xy[n * 2 + 1] = qy; n++;
+        px = qx; py = qy;
+    }
+    /* the ends: where the first and last legs cross the nodes' outlines */
+    clip_out(a, xy[2], xy[3], &xy[0], &xy[1]);
+    clip_out(b, xy[2 * n - 4], xy[2 * n - 3], &xy[2 * n - 2], &xy[2 * n - 1]);
+    return n;
+}
+
 int dia_edge_path(const doc *d, int ei, float *xy, int max) {
     const edge *e = &d->edges[ei];
     const node *a = &d->nodes[e->from], *b = &d->nodes[e->to];
@@ -733,6 +755,7 @@ int dia_edge_path(const doc *d, int ei, float *xy, int max) {
         xy[6] = x1 + 26; xy[7] = y0 + k; xy[8] = x1; xy[9] = y0 + k;
         return max >= 10 ? 5 : 4;
     }
+    if (e->nvia) return bent_path(d, e, xy, max);
     /* parallel edges between the same two nodes are spread apart */
     int count = 0, index = 0;
     for (int k = 0; k < d->ne; k++) {
@@ -800,8 +823,8 @@ static void path_point_at(const float *xy, int n, float frac, float *px, float *
 }
 
 void dia_edge_label_at(const doc *d, int e, float *x, float *y) {
-    float xy[16], dx, dy;
-    int n = dia_edge_path(d, e, xy, 16);
+    float xy[DIA_PATH_MAX], dx, dy;
+    int n = dia_edge_path(d, e, xy, DIA_PATH_MAX);
     if (dia_is_message(d, e)) {
         if (d->edges[e].from == d->edges[e].to) { *x = xy[2] + 6; *y = xy[1] + 4; return; }
         *x = (xy[0] + xy[2]) / 2; *y = xy[1] - 6;
@@ -861,8 +884,8 @@ int dia_edge_at(const doc *d, float x, float y, float tol) {
     int best = -1;
     float bd = tol;
     for (int e = 0; e < d->ne; e++) {
-        float xy[16];
-        int n = dia_edge_path(d, e, xy, 16);
+        float xy[DIA_PATH_MAX];
+        int n = dia_edge_path(d, e, xy, DIA_PATH_MAX);
         for (int i = 1; i < n; i++) {
             float dist = seg_dist(x, y, xy[2 * i - 2], xy[2 * i - 1], xy[2 * i], xy[2 * i + 1]);
             if (dist < bd) { bd = dist; best = e; }
@@ -884,8 +907,8 @@ void dia_bounds(const doc *d, const painter *p, float *x0, float *y0, float *x1,
         if (SHAPES[n->shape].unlabelled && n->label[0]) c = fmaxf(c, n->x + n->w + 6 + tw(p, n->label, -1, FS_BODY, 0));
     }
     for (int k = 0; k < d->ne; k++) {
-        float xy[16];
-        int n = dia_edge_path(d, k, xy, 16);
+        float xy[DIA_PATH_MAX];
+        int n = dia_edge_path(d, k, xy, DIA_PATH_MAX);
         for (int i = 0; i < n; i++) { a = fminf(a, xy[2 * i]); c = fmaxf(c, xy[2 * i]); b = fminf(b, xy[2 * i + 1]); e = fmaxf(e, xy[2 * i + 1]); }
         if (d->edges[k].label[0]) {
             float lx, ly, w = tw(p, d->edges[k].label, -1, FS_BODY, 0);
@@ -1297,8 +1320,8 @@ static void label_box(const painter *p, float x, float top, const char *s, float
 static void draw_edge(const doc *d, int ei, const painter *p, int labels) {
     const edge *e = &d->edges[ei];
     uint32_t col = e->line ? e->line : INK;
-    float xy[16];
-    int n = dia_edge_path(d, ei, xy, 16);
+    float xy[DIA_PATH_MAX];
+    int n = dia_edge_path(d, ei, xy, DIA_PATH_MAX);
     if (n < 2) return;
     int af, at;
     edge_ends(e->arrow, &af, &at);

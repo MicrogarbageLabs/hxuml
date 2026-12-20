@@ -375,8 +375,8 @@ HXTEST(hit_testing) {
 /* activation bars show in where messages meet the lifelines: at a bar's edge, 5 from the middle,
    or at the lifeline itself */
 static float msg_x(const doc *d, int e, int end) {
-    float xy[16];
-    dia_edge_path(d, e, xy, 16);
+    float xy[DIA_PATH_MAX];
+    dia_edge_path(d, e, xy, DIA_PATH_MAX);
     return end ? xy[2] : xy[0];
 }
 
@@ -412,10 +412,55 @@ HXTEST(activation_bars) {
     HXREQUIRE_EQ_INT(parse(&d, "diagram sequence\nnode A lifeline at 0 0 size 100 40\nnode B lifeline at 200 0 size 100 40\n"
                                "A => B\nB -> B \"self\"\n", err), 0);
     dia_update(&d, &M);
-    float xy[16];
-    HXREQUIRE_EQ_INT(dia_edge_path(&d, 1, xy, 16), 4);
+    float xy[DIA_PATH_MAX];
+    HXREQUIRE_EQ_INT(dia_edge_path(&d, 1, xy, DIA_PATH_MAX), 4);
     HXCHECK(fabsf(xy[0] - 255) < 0.1f);              /* out of the bar under it */
     HXCHECK(fabsf(xy[6] - 260) < 0.1f);              /* back into the stacked one */
+    doc_free(&d);
+}
+
+HXTEST(bend_points) {
+    doc d;
+    char err[1024];
+    HXREQUIRE_EQ_INT(parse(&d,
+        "node A rect at 0 0 size 100 40\n"
+        "node B rect at 300 200 size 100 40\n"
+        "edge A -> B \"x\" via 200 20 200.5 120\n"
+        "edge B <- A route ortho via 150 220\n", err), 0);     /* written backwards: so are its bends */
+    HXREQUIRE_EQ_INT(d.edges[0].nvia, 2);
+    HXCHECK(fabsf(d.edges[0].via[3] - 120) < 0.01f);
+    HXCHECK(fabsf(d.edges[0].via[2] - 200.5f) < 0.01f);
+    HXCHECK_EQ_INT(d.edges[1].from, 0);
+    char *t = doc_write(&d, NULL);
+    HXCHECK(strstr(t, "edge A -> B \"x\" via 200 20 200.5 120\n") != NULL);
+    HXCHECK(strstr(t, "edge A -> B route ortho via 150 220\n") != NULL);
+    free(t);
+
+    /* the route goes through them, from the edges of the nodes */
+    dia_update(&d, &M);
+    float xy[DIA_PATH_MAX];
+    HXREQUIRE_EQ_INT(dia_edge_path(&d, 0, xy, DIA_PATH_MAX), 4);
+    HXCHECK(fabsf(xy[0] - 100) < 0.1f && fabsf(xy[1] - 20) < 0.1f);    /* A's right side, level with the first bend */
+    HXCHECK(fabsf(xy[2] - 200) < 0.1f && fabsf(xy[3] - 20) < 0.1f);
+    HXCHECK(fabsf(xy[5] - 120) < 0.1f);
+    HXCHECK(fabsf(xy[7] - 200) < 0.1f);                                 /* B's top */
+    /* at right angles: corners are added between the bends */
+    int n = dia_edge_path(&d, 1, xy, DIA_PATH_MAX);
+    HXREQUIRE_EQ_INT(n, 4);
+    for (int k = 1; k < n; k++) HXCHECK(fabsf(xy[2 * k] - xy[2 * k - 2]) < 0.1f || fabsf(xy[2 * k + 1] - xy[2 * k - 1]) < 0.1f);
+
+    /* copied with the nodes; gone when everything is laid out again */
+    doc c;
+    doc_init(&c);
+    doc_merge(&c, &d);
+    HXCHECK_EQ_INT(c.edges[0].nvia, 2);
+    doc_free(&c);
+    dia_relayout(&d, &M);
+    HXCHECK_EQ_INT(d.edges[0].nvia, 0);
+    doc_free(&d);
+
+    HXCHECK_EQ_INT(parse(&d, "A -> B via 10\n", err), 1);
+    HXCHECK(strstr(err, "bend points") != NULL);
     doc_free(&d);
 }
 

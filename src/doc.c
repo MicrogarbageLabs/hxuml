@@ -115,7 +115,26 @@ int valid_id(const char *s) {
 void doc_init(doc *d) { memset(d, 0, sizeof *d); d->sheet = xstrdup(""); d->title = xstrdup(""); d->kind = xstrdup(""); }
 
 static void node_free(node *n) { free(n->id); free(n->label); free(n->stereo); free(n->body); free(n->span_a); free(n->span_b); }
-static void edge_free(edge *e) { free(e->id); free(e->label); free(e->head); free(e->tail); free(e->divider); }
+static void edge_free(edge *e) { free(e->id); free(e->label); free(e->head); free(e->tail); free(e->divider); free(e->via); }
+
+int doc_via_insert(edge *e, int k, float x, float y) {
+    if (e->nvia >= DOC_MAX_VIA) return -1;
+    if (k < 0) k = 0;
+    if (k > e->nvia) k = e->nvia;
+    e->via = xrealloc(e->via, sizeof(float) * 2 * (size_t)(e->nvia + 1));
+    memmove(e->via + 2 * k + 2, e->via + 2 * k, sizeof(float) * 2 * (size_t)(e->nvia - k));
+    e->via[2 * k] = x; e->via[2 * k + 1] = y;
+    e->nvia++;
+    return k;
+}
+
+void doc_via_remove(edge *e, int k) {
+    if (k < 0 || k >= e->nvia) return;
+    memmove(e->via + 2 * k, e->via + 2 * k + 2, sizeof(float) * 2 * (size_t)(e->nvia - k - 1));
+    if (!--e->nvia) { free(e->via); e->via = NULL; }
+}
+
+void doc_via_clear(edge *e) { free(e->via); e->via = NULL; e->nvia = 0; }
 
 void doc_free(doc *d) {
     for (int i = 0; i < d->nn; i++) node_free(&d->nodes[i]);
@@ -252,6 +271,7 @@ int doc_merge(doc *d, const doc *src) {
         doc_set(&e->label, s->label); doc_set(&e->head, s->head); doc_set(&e->tail, s->tail);
         e->ortho = s->ortho; e->y = s->y; e->has_y = s->has_y; e->line = s->line;
         doc_set(&e->divider, s->divider);
+        for (int v = 0; v < s->nvia; v++) doc_via_insert(e, v, s->via[2 * v], s->via[2 * v + 1]);
         if (s->id[0] && doc_find_edge(d, s->id) < 0) doc_set(&e->id, s->id);
     }
     return base;
@@ -415,6 +435,12 @@ static void read_node(reader *r, toks *t, const char *id, int shape, int at) {
     }
 }
 
+static int is_number(const char *s) {
+    char *end;
+    float v = strtof(s, &end);
+    return end != s && !*end && isfinite(v);
+}
+
 static void read_edge(reader *r, toks *t, int at) {
     if (at + 3 > t->n) { problem(r, "an edge is: edge FROM ARROW TO", NULL); return; }
     int swap = 0, arrow = arrow_in(t->v[at + 1].s, &swap);
@@ -446,8 +472,27 @@ static void read_edge(reader *r, toks *t, int at) {
         }
         else if (!strcmp(key, "at")) { if (num(r, t, i + 1, &e->y)) e->has_y = 1; i++; }
         else if (!strcmp(key, "line")) e->line = color_arg(r, t, ++i, key);
-        else problem(r, "unknown edge setting '%s' (label, head, tail, route, at, else, line, id)", key);
+        else if (!strcmp(key, "via")) {
+            /* pairs of numbers, as many as follow */
+            int got = 0;
+            while (i + 2 < t->n && !t->v[i + 1].quoted && !t->v[i + 2].quoted && is_number(t->v[i + 1].s) && is_number(t->v[i + 2].s)) {
+                if (doc_via_insert(e, e->nvia, strtof(t->v[i + 1].s, NULL), strtof(t->v[i + 2].s, NULL)) < 0) problem(r, "an edge has at most 30 bend points", NULL);
+                i += 2;
+                got = 1;
+            }
+            if (i + 1 < t->n && !t->v[i + 1].quoted && is_number(t->v[i + 1].s)) {
+                problem(r, "bend points come in pairs: via X Y X Y ...", NULL);
+                i++;
+            } else if (!got) problem(r, "via is followed by bend points: via X Y X Y ...", NULL);
+        }
+        else problem(r, "unknown edge setting '%s' (label, head, tail, route, via, at, else, line, id)", key);
     }
+    if (swap)          /* written backwards: so were its bend points */
+        for (int lo = 0, hi = e->nvia - 1; lo < hi; lo++, hi--) {
+            float x = e->via[2 * lo], y = e->via[2 * lo + 1];
+            e->via[2 * lo] = e->via[2 * hi]; e->via[2 * lo + 1] = e->via[2 * hi + 1];
+            e->via[2 * hi] = x; e->via[2 * hi + 1] = y;
+        }
 }
 
 
@@ -676,6 +721,7 @@ static void write_doc(buf *bp, const doc *d, const char *sel) {
         if (e->tail[0]) { buf_puts(&b, " tail "); put_str(&b, e->tail); }
         if (e->head[0]) { buf_puts(&b, " head "); put_str(&b, e->head); }
         if (e->ortho) buf_puts(&b, " route ortho");
+        if (e->nvia) { buf_puts(&b, " via"); for (int k = 0; k < e->nvia; k++) { put_num(&b, e->via[2 * k]); put_num(&b, e->via[2 * k + 1]); } }
         if (e->has_y) { buf_puts(&b, " at"); put_num(&b, e->y); }
         if (e->divider[0]) { buf_puts(&b, " else "); put_str(&b, e->divider); }
         put_color(&b, "line", e->line);

@@ -28,7 +28,7 @@ typedef struct painter {
  * containers around what they hold, and spaces sequence messages. Call
  * after loading and after every change. Only `measure` is used. */
 void dia_update(doc *d, const painter *p);
-/* Forgets every position (and message height), then dia_update. */
+/* Forgets every position (and message height, and bend point), then dia_update. */
 void dia_relayout(doc *d, const painter *p);
 
 void dia_draw(const doc *d, const painter *p);
@@ -36,7 +36,8 @@ void dia_draw(const doc *d, const painter *p);
 /* Hit tests, in diagram units. */
 int  dia_node_at(const doc *d, float x, float y);              /* the topmost, -1 for none */
 int  dia_edge_at(const doc *d, float x, float y, float tol);   /* -1 for none */
-int  dia_edge_path(const doc *d, int e, float *xy, int max);   /* the route into xy (max floats, 16 is enough): returns the point count */
+#define DIA_PATH_MAX (8 * DOC_MAX_VIA + 16)   /* floats: enough for any edge's route */
+int  dia_edge_path(const doc *d, int e, float *xy, int max);   /* the route into xy (max floats, DIA_PATH_MAX is enough): returns the point count */
 void dia_bounds(const doc *d, const painter *p, float *x0, float *y0, float *x1, float *y1);
 void dia_edge_label_at(const doc *d, int e, float *x, float *y);   /* where its label goes */
 
