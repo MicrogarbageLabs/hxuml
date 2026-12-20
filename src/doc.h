@@ -76,6 +76,7 @@ typedef struct {
 } edge;
 
 typedef struct {
+    char *sheet;             /* the sheet's name in a file of several ("" for none) */
     char *title;
     char *kind;              /* a hint: class, sequence, state, activity, usecase, component, deployment, architecture, ... */
     int   dir;               /* auto-layout direction */
@@ -93,6 +94,16 @@ int  doc_parse(doc *d, const char *text, char *err, size_t errn);
 /* Text for the whole doc, or only the nodes with sel[i] set (and the
  * edges between them). Free the result. */
 char *doc_write(const doc *d, const char *sel);
+
+/* Files of several sheets. A `sheet "Name"` line starts a sheet; everything
+ * after it belongs to that sheet, so each sheet has its own title, kind and
+ * node IDs. A file without sheet lines is one sheet. doc_parse reads the
+ * first sheet and reports a second; these read and write them all.
+ * doc_parse_sheets fills *docs (free each, then the array) and *n (at least
+ * 1), and returns the number of problems, with line numbers in the file. */
+int   doc_parse_sheets(const char *text, doc **docs, int *n, char *err, size_t errn);
+char *doc_write_sheets(const doc *const *docs, int n);
+int   doc_sheet_lookup(const doc *docs, int n, const char *name);   /* by name, or by number from 1; -1 */
 
 int   doc_find(const doc *d, const char *id);            /* -1 if none */
 char *doc_unique_id(const doc *d, const char *base);     /* base, or base2, base3 ... */

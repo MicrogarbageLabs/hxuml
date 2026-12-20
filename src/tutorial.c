@@ -168,5 +168,6 @@ int tutorial_event(app *a, hxu_event *e) {
 int app_spot(hxu_surface *s, const char *name, hxu_rect *r, void *ctx) {
     app *a = ctx;
     if (s == a->canvas) return canvas_spot(a, name, r);
+    if (s == a->tabbar) return sheets_spot(a, name, r);
     return chrome_spot(a, s, name, r);
 }

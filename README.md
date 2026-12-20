@@ -13,6 +13,8 @@ export, and the command line all just work.
   any shape can go in any diagram.
 - **Plain-text files** (`.hxuml`) that read like a description, diff well in
   git, and are easy for an AI to write. See [AGENTS.md](AGENTS.md).
+- **Sheets:** one file can hold a whole project, a diagram per sheet (the
+  classes, the order flow, the deployment), each on its own tab.
 - **Automatic layout:** leave positions out and hxuml places everything.
   Containers (packages, clouds, servers, boundaries) grow to fit what they hold.
 - **Export** to SVG and PNG from the editor or from the command line, with no
@@ -106,7 +108,11 @@ build/hxuml examples/sequence.hxuml
 | Ctrl+L | lay everything out again |
 | Ctrl+C / Ctrl+V | copy and paste as `.hxuml` text, so you can paste between files or from an AI |
 | Ctrl+Z / Ctrl+Y, Ctrl+D, Delete, arrow keys | undo and redo, duplicate, delete, nudge (Shift: 10 at a time) |
-| Ctrl+S, Ctrl+E, Ctrl+Shift+E | save, export SVG, export PNG |
+| Ctrl+S, Ctrl+E, Ctrl+Shift+E | save, export SVG, export PNG (of the sheet on show) |
+| Ctrl+T, or + beside the tabs | a new sheet in the same file |
+| Click a tab, Ctrl+Tab / Ctrl+Shift+Tab, or the wheel over the tabs | go to another sheet |
+| Double-click a tab, or right-click it | rename it; delete it with its × or the menu |
+| Drag a tab, or Ctrl+Shift+PgUp / PgDn | put the sheets in another order |
 
 Open and Save use the system's file dialog: the Windows one, or zenity or
 kdialog on Linux. Without either, the file name is asked for in the window.
@@ -117,6 +123,8 @@ kdialog on Linux. Without either, the file name is asked for in the window.
 hxuml --check diagram.hxuml              # problems, by line; exit 1 if any
 hxuml --export diagram.svg diagram.hxuml
 hxuml --export diagram.png diagram.hxuml --scale 3
+hxuml --export shop.svg shop.hxuml       # a file of sheets: shop-Classes.svg, shop-Order-flow.svg...
+hxuml --export flow.svg shop.hxuml --sheet "Order flow"
 hxuml --layout diagram.hxuml             # positions filled in, to stdout
 cat diagram.hxuml | hxuml --export out.svg -
 hxuml --play tutorials/state-machine.rec # open the editor and play a tutorial

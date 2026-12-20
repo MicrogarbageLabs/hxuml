@@ -147,6 +147,93 @@ HXTEST(errors) {
     doc_free(&d);
 }
 
+/* ---- sheets ------------------------------------------------------------------------------------ */
+
+static void free_sheets(doc *docs, int n) { for (int k = 0; k < n; k++) doc_free(&docs[k]); free(docs); }
+
+HXTEST(sheets) {
+    const char *src =
+        "hxuml 1\n"
+        "title \"Shop\"\n"                       /* before the first sheet line: the first sheet's */
+        "sheet \"Classes\"\n"
+        "diagram class\n"
+        "A -|> B\n"
+        "\n"
+        "sheet \"Order flow\"\n"
+        "diagram state\n"
+        "A -> B \"go\"\n";                       /* the same IDs: each sheet has its own */
+    doc *docs;
+    int n;
+    char err[1024];
+    HXREQUIRE_EQ_INT(doc_parse_sheets(src, &docs, &n, err, sizeof err), 0);
+    HXREQUIRE_EQ_INT(n, 2);
+    HXCHECK_EQ_STR(docs[0].sheet, "Classes");
+    HXCHECK_EQ_STR(docs[0].title, "Shop");
+    HXCHECK_EQ_STR(docs[0].kind, "class");
+    HXCHECK_EQ_INT(docs[0].nodes[0].shape, SH_CLASS);
+    HXCHECK_EQ_STR(docs[1].sheet, "Order flow");
+    HXCHECK_EQ_STR(docs[1].title, "");
+    HXCHECK_EQ_INT(docs[1].nodes[0].shape, SH_STATE);
+    HXCHECK_EQ_STR(docs[1].edges[0].label, "go");
+    HXCHECK_EQ_INT(doc_sheet_lookup(docs, n, "Order flow"), 1);
+    HXCHECK_EQ_INT(doc_sheet_lookup(docs, n, "1"), 0);
+    HXCHECK_EQ_INT(doc_sheet_lookup(docs, n, "3"), -1);
+
+    /* written and read again, the same */
+    const doc *all[2] = { &docs[0], &docs[1] };
+    char *once = doc_write_sheets(all, 2);
+    doc *again;
+    int n2;
+    HXREQUIRE_EQ_INT(doc_parse_sheets(once, &again, &n2, err, sizeof err), 0);
+    HXREQUIRE_EQ_INT(n2, 2);
+    const doc *all2[2] = { &again[0], &again[1] };
+    char *twice = doc_write_sheets(all2, 2);
+    HXCHECK_EQ_STR(once, twice);
+    free(once); free(twice);
+    free_sheets(again, n2);
+
+    /* doc_parse reads the first sheet and says there is another */
+    doc d;
+    doc_init(&d);
+    HXCHECK_EQ_INT(doc_parse(&d, src, err, sizeof err), 1);
+    HXCHECK(strstr(err, "line 7:") && strstr(err, "second sheet"));
+    HXCHECK_EQ_INT(d.nn, 2);
+    doc_free(&d);
+    free_sheets(docs, n);
+}
+
+HXTEST(sheets_edges) {
+    doc *docs;
+    int n;
+    char err[1024];
+    /* no sheet line: one sheet, written as before */
+    HXREQUIRE_EQ_INT(doc_parse_sheets("A -> B\n", &docs, &n, err, sizeof err), 0);
+    HXCHECK_EQ_INT(n, 1);
+    HXCHECK_EQ_STR(docs[0].sheet, "");
+    char *t = doc_write_sheets((const doc *[]){ &docs[0] }, 1);
+    HXCHECK(strstr(t, "sheet") == NULL);
+    free(t);
+    free_sheets(docs, n);
+
+    /* content before the first sheet line makes an unnamed first sheet, written with its number */
+    HXREQUIRE_EQ_INT(doc_parse_sheets("A -> B\nsheet \"Two\"\nC -> D\n", &docs, &n, err, sizeof err), 0);
+    HXREQUIRE_EQ_INT(n, 2);
+    t = doc_write_sheets((const doc *[]){ &docs[0], &docs[1] }, 2);
+    HXCHECK(strstr(t, "sheet \"Sheet 1\"\n") != NULL);
+    free(t);
+    free_sheets(docs, n);
+
+    /* problems in a later sheet keep the file's line numbers; names must differ */
+    HXCHECK_EQ_INT(doc_parse_sheets("sheet \"A\"\nX -> Y\nsheet \"B\"\nnode Q class in Nowhere\nwhat\nsheet \"A\"\nZ -> W\nsheet\n",
+                                    &docs, &n, err, sizeof err), 4);
+    HXCHECK(strstr(err, "line 5:") != NULL);
+    HXCHECK(strstr(err, "Nowhere") != NULL);
+    HXCHECK(strstr(err, "line 6:") && strstr(err, "already a sheet"));
+    HXCHECK(strstr(err, "line 8:") && strstr(err, "needs a name"));
+    HXCHECK_EQ_INT(n, 3);
+    free_sheets(docs, n);
+}
+
 /* ---- the model ----------------------------------------------------------------------------------- */
 
 HXTEST(model) {

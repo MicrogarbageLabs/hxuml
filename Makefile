@@ -6,7 +6,8 @@
 #   make test        the format, layout and export tests (sanitized), run by hxci, and every example
 #                    checked; HXCI_ARGS adds options (--affected, --junit FILE, -j N)
 #   make test-alone  the same tests without hxci: one process, every test, in order
-#   make test-gui    the editor driven by tests/edit.rec (drag in, type, connect, relabel, save); needs a display
+#   make test-gui    the editor driven by tests/edit.rec (drag in, type, connect, relabel, save)
+#                    and tests/sheets.rec (add, rename, reorder sheets); needs a display
 #   make test-tutorials  every tutorial played in real time (about 1.5 minutes): it must miss nothing
 #                    and leave the diagram it describes; needs a display
 #   make examples    every example exported to build/examples/*.svg and *.png
@@ -28,7 +29,7 @@ B      := build
 SAN    := -O1 -g -fsanitize=address,undefined
 
 ENGINE := src/doc.c src/diagram.c src/export.c src/png.c src/util.c
-GUI    := src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c
+GUI    := src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c src/sheets.c
 HXCORE := $(HXUI)/src/hxu_core.c $(HXUI)/src/hxu_record.c $(HXUI)/src/hxu_text.c $(HXUI)/src/hxu_path.c
 X11    := $(HXUI)/src/plat_x11.c $(HXUI)/src/gfx_gles2.c
 WIN    := $(HXUI)/src/plat_win32.c $(HXUI)/src/gfx_gles2.c
@@ -89,7 +90,11 @@ test-gui: $(B)/hxuml
 	grep -q 'edge Order ..|> Payable "implements"' $(B)/t1.hxuml
 	grep -q '^| + total(): Money' $(B)/t1.hxuml
 	grep -q '^status: saved t1.hxuml' $(B)/test-gui.out
-	@echo "test-gui: ok (screenshot in $(B)/test-gui.png)"
+	HXUML_DUMP=1 $(B)/hxuml examples/class.hxuml --replay tests/sheets.rec --shot $(B)/test-sheets.png 2> $(B)/test-sheets.out
+	grep -q '^sheet "Order states"' $(B)/test-sheets.out
+	grep -q '^sheets: 3, showing 1' $(B)/test-sheets.out
+	grep -q '^node Customer class' $(B)/test-sheets.out
+	@echo "test-gui: ok (screenshots in $(B)/test-gui.png and $(B)/test-sheets.png)"
 
 test-tutorials: $(B)/hxuml
 	HXUML_DUMP=1 $(B)/hxuml --play tutorials/first-class-diagram.rec --shot $(B)/tut1.png 2> $(B)/tut1.out

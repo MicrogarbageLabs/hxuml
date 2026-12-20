@@ -24,10 +24,24 @@
 #define MENUBAR_H HXU_DP(28)
 #define STATUS_H  HXU_DP(24)
 #define PALETTE_W HXU_DP(186)
+#define TABS_H    HXU_DP(30)
+#define CANVAS_TOP (MENUBAR_H + TABS_H)    /* the canvas's top, in root units */
 #define MI_H      HXU_DP(26)
 #define SEP_H     HXU_DP(9)
 
 typedef struct app app;
+
+/* a sheet of the open file. The one on show lives in the app's own fields (d, undo, sel...);
+   the others are put away here (sheets.c) */
+typedef struct {
+    doc           d;
+    char        **undo; int nundo, cundo;
+    char        **redo; int nredo, credo;
+    char         *sel; int sel_cap, sel_edge;
+    float        *start_xy;
+    float         ox, oy, zoom;
+    int           fit;            /* not shown yet: fit the view to it when it is */
+} tabstate;
 
 typedef struct {
     const char *label, *keys;
@@ -102,6 +116,11 @@ struct app {
     char         *caption_text;
     hxu_evt       ev_say, ev_end;
 
+    /* the file's sheets (sheets.c): tabs[cur_tab] is empty, that sheet is in the fields above */
+    tabstate     *tabs;
+    int           ntabs, cur_tab, tab_hover, tab_hover_close;
+    hxu_surface  *tabbar;
+
     char          status_text[512];
     int           status_err;
     char         *shot;
@@ -115,6 +134,8 @@ void  app_title(app *a);
 int   app_modified(app *a);
 int   app_discard_ok(app *a, int what);   /* no unsaved changes, or asked twice: go ahead */
 void  app_new_doc(app *a);                /* an empty, untitled diagram, without asking */
+int   app_open_file(app *a, const char *path);   /* every sheet; 0 if read */
+void  app_reset_history(app *a);
 void  app_select_none(app *a);
 void  app_sel_grow(app *a);
 void  view_to_doc(app *a, hxu_unit x, hxu_unit y, float *dx, float *dy);   /* canvas units -> diagram */
@@ -184,6 +205,21 @@ int   tutorial_event(app *a, hxu_event *e);   /* replay.say, replay.end */
 int   tutorial_play(app *a, const char *script, const char *title);
 void  cmd_tutorial(app *a, intptr_t k);
 int   app_spot(hxu_surface *s, const char *name, hxu_rect *r, void *ctx);
+
+/* sheets.c */
+void  sheets_build(app *a);
+void  sheets_free(app *a);
+char *sheets_text(app *a);                /* the whole file */
+void  sheets_reset(app *a);               /* only the sheet on show is left */
+void  sheets_load(app *a, doc *docs, int n, int show);   /* takes docs[k], not the array */
+int   sheet_add(app *a, doc d);           /* after the one on show, and shown; takes d */
+void  sheet_switch(app *a, int k);
+int   sheets_spot(app *a, const char *name, hxu_rect *r);
+void  cmd_new_sheet(app *a, intptr_t arg);
+void  cmd_delete_sheet(app *a, intptr_t k);   /* -1: the one on show */
+void  cmd_rename_sheet(app *a, intptr_t k);
+void  cmd_next_sheet(app *a, intptr_t dir);
+void  cmd_move_sheet(app *a, intptr_t dir);
 
 /* editor.c: the text box over the canvas */
 void  editor_build(app *a);

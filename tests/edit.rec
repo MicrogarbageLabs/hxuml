@@ -50,9 +50,9 @@
 91 text 65
 92 key down 13 0 2 0
 93 key up 13 0 2 0
-97 down /view/canvas 0.3472 0.3342 1 0
-99 up /view/canvas 0.3472 0.3342 1 0
-103 glide /view/canvas 0.4479 0.3529 0.7581 0.3342 12 1
+97 down /view/canvas 0.3472 0.3064 1 0
+99 up /view/canvas 0.3472 0.3064 1 0
+103 glide /view/canvas 0.4479 0.3259 0.7581 0.3064 12 1
 119 wheel /side/palette 0.5 0.5 0 2400 0
 123 down /side/palette 0.5 0.8930 1 0
 125 up /side/palette 0.5 0.8930 1 0

@@ -30,7 +30,7 @@ libs    = dl pthread
 [target cli]                    # the command line alone, no window; and the tests
 name    = hxuml-cli
 defines = HXUML_NO_GUI
-exclude = src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c
+exclude = src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c src/sheets.c
 exclude = !tests/
 
 [target editor-win]             # hxuml.exe, cross-compiled with MinGW-w64; no console window
@@ -44,7 +44,7 @@ ldflags = -static -mwindows
 name    = hxuml-cli
 cc      = x86_64-w64-mingw32-gcc
 defines = HXUML_NO_GUI
-exclude = src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c
+exclude = src/app.c src/chrome.c src/canvas.c src/editor.c src/filedlg.c src/tutorial.c src/sheets.c
 ldflags = -static
 
 # Portable folders: the program, its fonts, the format guide and the examples.

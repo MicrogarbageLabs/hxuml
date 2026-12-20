@@ -66,6 +66,7 @@ The file is read **line by line**. Each line is one statement.
 | `title "Text"` | the diagram's title |
 | `diagram KIND` | what kind of diagram it is (see below) |
 | `layout down` / `layout right` | the direction of automatic layout (default `down`) |
+| `sheet "Name"` | starts a sheet: see [Sheets](#sheets) |
 
 `KIND` is one of `class`, `object`, `sequence`, `state`, `activity`,
 `usecase`, `component`, `deployment`, `architecture`, `package`, or nothing
@@ -206,6 +207,41 @@ Edge settings, after the label:
 | `label "text"` | the label, as a setting |
 
 Write `<<include>>` in a label to get «include».
+
+### Sheets
+
+One file can hold several diagrams, one per **sheet**: the classes of a
+system, its order flow and its deployment, say. In the editor each sheet is a
+tab. A `sheet "Name"` line starts a sheet, and everything after it, up to the
+next `sheet` line, belongs to it: its own `title`, `diagram` kind, `layout`,
+nodes and edges. **Node IDs belong to their sheet**, so two sheets can both
+have an `Order`, and an edge can only join nodes on its own sheet.
+
+```
+hxuml 1
+
+sheet "Classes"
+diagram class
+node Order class
+node OrderLine class
+edge Order *-- OrderLine tail "1" head "1..*"
+
+sheet "Order flow"
+diagram state
+node Init start
+node Placed state
+node Paid state
+edge Init -> Placed
+edge Placed -> Paid "pay"
+```
+
+- A file without `sheet` lines is one sheet, as before.
+- Lines before the first `sheet` line belong to the first sheet.
+- Sheet names must differ. A name has any characters, in quotes.
+- Use sheets when the diagrams are views of one thing. Unrelated diagrams
+  are better as separate files.
+- `--check` reads every sheet. `--export` writes one image per sheet, as
+  `OUT-SheetName.svg`, or one sheet with `--sheet NAME` (or its number from 1).
 
 ### Layout
 
@@ -473,6 +509,9 @@ the diagram over.
 | `/side/palette#SHAPE` | a palette row, by shape name (`class`, `state`, `start`...), scrolled into view |
 | `/side/palette#ARROW` | a connector row, by arrow (`->`, `-\|>`...) |
 | `/menubar#File` | a menu title |
+| `/sheets#new` | the + that adds a sheet |
+| `/sheets#2`, `/sheets#OrderFlow` | a sheet's tab, by number from 1 or by its name's letters and digits |
+| `/sheets#close` | the close button on the tab on show |
 | `/menus/menu#ExportSVG` | an item in the open menu, by its letters and digits |
 
 - **How the editor behaves:** dropping a shape opens its text for typing.
@@ -496,6 +535,8 @@ the diagram over.
   `span` (and the messages have `id`s).
 - The arrow is the one the meaning calls for (generalization `-|>`, realization
   `..|>`, dependency `..>`, composition `*--`, aggregation `o--`).
+- In a file of sheets, each sheet starts with `sheet "Name"` and edges only
+  join nodes on their own sheet.
 - Run `hxuml --check` if you can.
 
 ## The command line
@@ -503,7 +544,9 @@ the diagram over.
 ```
 hxuml [FILE.hxuml]                  open the editor
 hxuml --check FILE                  report problems (exit 1 if any)
-hxuml --export OUT FILE [--scale N] write OUT as .svg or .png (N: pixels per unit, default 2)
+hxuml --export OUT FILE [--scale N] [--sheet S]
+                                    write OUT as .svg or .png (N: pixels per unit, default 2);
+                                    a file of sheets writes OUT-Sheet.svg for each, or sheet S as OUT
 hxuml --layout FILE [OUT]           place nodes that have no position; write the result
 hxuml --relayout FILE [OUT]         forget every position and lay it all out again
 hxuml --play TUTORIAL.rec           open the editor and play a tutorial
@@ -541,6 +584,9 @@ On macOS only the command line exists so far (`hxuml`, no editor window).
   - `src/app.c`, `src/chrome.c`, `src/canvas.c`, `src/editor.c`,
     `src/filedlg.c`: the editor (the GPU painter, menus, palette, canvas
     interaction, text editing, file dialogs).
+  - `src/sheets.c`: the sheets of the open file as tabs. The sheet on show
+    lives in the app's own fields (`a->d`, undo, selection, view); the
+    others are put away in `a->tabs` and swapped in when shown.
   - `src/tutorial.c`: tutorials (the Help menu list, captions, and the
     spots a script can aim at, with `chrome_spot` and `canvas_spot`).
   - `src/main.c`: the command line.

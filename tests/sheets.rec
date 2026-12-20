@@ -1,0 +1,19 @@
+# hxui 2
+# Sheets: add one with +, put a state on it, rename it by double-clicking its
+# tab, add another with Ctrl+T, move that one left, and go back to the first.
+# Then the dump shows sheet 1 (the class diagram), and the sheets in order:
+# Sheet 1, Sheet 3, Order states.
++10 move /sheets#new 0.5 0.5 10
++5 click
++10 move /side/palette#state 0.5 0.5 10
++5 dragto /view/canvas 0.3 0.3 15
++10 type "Idle\n" 30
++10 move /sheets#2 0.5 0.5 10
++5 click 1 2
++10 press ctrl+a
++5 type "Order states\n" 30
++10 press ctrl+t
++10 press ctrl+shift+pageup
++10 move /sheets#1 0.4 0.5 10
++5 click
++20 wait

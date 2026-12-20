@@ -112,7 +112,7 @@ int valid_id(const char *s) {
 
 /* ---- the model ---------------------------------------------------------------- */
 
-void doc_init(doc *d) { memset(d, 0, sizeof *d); d->title = xstrdup(""); d->kind = xstrdup(""); }
+void doc_init(doc *d) { memset(d, 0, sizeof *d); d->sheet = xstrdup(""); d->title = xstrdup(""); d->kind = xstrdup(""); }
 
 static void node_free(node *n) { free(n->id); free(n->label); free(n->stereo); free(n->body); free(n->span_a); free(n->span_b); }
 static void edge_free(edge *e) { free(e->id); free(e->label); free(e->head); free(e->tail); free(e->divider); }
@@ -120,7 +120,7 @@ static void edge_free(edge *e) { free(e->id); free(e->label); free(e->head); fre
 void doc_free(doc *d) {
     for (int i = 0; i < d->nn; i++) node_free(&d->nodes[i]);
     for (int i = 0; i < d->ne; i++) edge_free(&d->edges[i]);
-    free(d->nodes); free(d->edges); free(d->title); free(d->kind);
+    free(d->nodes); free(d->edges); free(d->sheet); free(d->title); free(d->kind);
     memset(d, 0, sizeof *d);
 }
 
@@ -468,9 +468,31 @@ static void read_body(reader *r, const char *p, const char *end) {
     n->body = buf_take(&b);
 }
 
-int doc_parse(doc *d, const char *text, char *err, size_t errn) {
-    reader r = { .d = d, .err = err, .errn = errn };
+/* the end of a sheet: containers named by `in` are looked up, now that every node is known */
+static void finish_sheet(reader *r) {
+    doc *d = r->d;
+    int line = r->line;
+    r->line = 0;
+    for (int i = 0; i < d->nn; i++) {
+        if (i < r->cap && r->parent_ids[i]) {
+            int pk = doc_find(d, r->parent_ids[i]);
+            if (pk < 0) problem(r, "'in %s': there's no such node", r->parent_ids[i]);
+            else if (doc_is_inside(d, pk, i)) problem(r, "'in %s' would put a node inside itself", r->parent_ids[i]);
+            else d->nodes[i].parent = pk;
+        }
+    }
+    for (int i = 0; i < r->cap; i++) free(r->parent_ids[i]);
+    free(r->parent_ids); free(r->made); free(r->bodied);
+    r->parent_ids = NULL; r->made = r->bodied = NULL; r->cap = 0;
+    r->line = line;
+}
+
+/* max_sheets 1: doc_parse, which stops at a second sheet */
+static int parse(const char *text, doc **docs, int *nd, int max_sheets, char *err, size_t errn) {
+    reader r = { .err = err, .errn = errn };
     if (err && errn) err[0] = 0;
+    int n = 1;
+    r.d = &(*docs)[0];
     reader_grow(&r);
     const char *p = text;
     /* a UTF-8 byte order mark, as Notepad writes */
@@ -484,6 +506,7 @@ int doc_parse(doc *d, const char *text, char *err, size_t errn) {
         if (s == end || *s == '#' || (s[0] == '/' && s + 1 < end && s[1] == '/')) { p = *end ? end + 1 : end; continue; }
         if (*s == '|') { read_body(&r, s, end); p = *end ? end + 1 : end; continue; }
         toks t = { 0 };
+        doc *d = r.d;
         if (tokenize(s, end, &t) < 0) problem(&r, "a quote isn't closed", NULL);
         else if (t.n) {
             const char *w = t.v[0].s;
@@ -491,7 +514,26 @@ int doc_parse(doc *d, const char *text, char *err, size_t errn) {
             if (t.v[0].quoted) problem(&r, "a line can't start with text in quotes", NULL);
             else if (!strcmp(w, "hxuml")) {
                 if (t.n > 1 && atoi(t.v[1].s) > 1) problem(&r, "this file is hxuml version %s; this program reads version 1", t.v[1].s);
-            } else if (!strcmp(w, "title")) { if (t.n > 1) doc_set(&d->title, t.v[1].s); }
+            } else if (!strcmp(w, "sheet")) {
+                /* names the sheet being read if nothing has been drawn on it yet; else starts the next */
+                if (t.n < 2) problem(&r, "a sheet needs a name: sheet \"Name\"", NULL);
+                else if (!d->sheet[0] && !d->nn && !d->ne) doc_set(&d->sheet, t.v[1].s);
+                else if (n >= max_sheets) {
+                    problem(&r, "a second sheet (\"%s\"): only the first is read here", t.v[1].s);
+                    toks_free(&t);
+                    break;
+                } else {
+                    finish_sheet(&r);
+                    *docs = xrealloc(*docs, sizeof(doc) * (size_t)(n + 1));
+                    doc_init(&(*docs)[n]);
+                    r.d = &(*docs)[n++];
+                    reader_grow(&r);
+                    doc_set(&r.d->sheet, t.v[1].s);
+                    for (int k = 0; k < n - 1; k++)
+                        if (!strcmp((*docs)[k].sheet, t.v[1].s)) { problem(&r, "there's already a sheet named \"%s\"", t.v[1].s); break; }
+                }
+            }
+            else if (!strcmp(w, "title")) { if (t.n > 1) doc_set(&d->title, t.v[1].s); }
             else if (!strcmp(w, "diagram")) { if (t.n > 1) doc_set(&d->kind, t.v[1].s); }
             else if (!strcmp(w, "layout")) {
                 if (t.n > 1 && !strcmp(t.v[1].s, "right")) d->dir = DIR_RIGHT;
@@ -511,23 +553,33 @@ int doc_parse(doc *d, const char *text, char *err, size_t errn) {
                 read_node(&r, &t, t.v[1].s, sh, 2);               /* class Order ... */
             } else if (t.n >= 3 && arrow_in(t.v[1].s, &swap) >= 0) {
                 read_edge(&r, &t, 0);                             /* A -> B ... */
-            } else problem(&r, "don't know what '%s' starts (node, edge, title, diagram, layout, or |)", w);
+            } else problem(&r, "don't know what '%s' starts (node, edge, title, diagram, layout, sheet, or |)", w);
         }
         toks_free(&t);
         p = *end ? end + 1 : end;
     }
-    r.line = 0;
-    for (int i = 0; i < d->nn; i++) {
-        if (i < r.cap && r.parent_ids[i]) {
-            int pk = doc_find(d, r.parent_ids[i]);
-            if (pk < 0) problem(&r, "'in %s': there's no such node", r.parent_ids[i]);
-            else if (doc_is_inside(d, pk, i)) problem(&r, "'in %s' would put a node inside itself", r.parent_ids[i]);
-            else d->nodes[i].parent = pk;
-        }
-    }
-    for (int i = 0; i < r.cap; i++) free(r.parent_ids[i]);
-    free(r.parent_ids); free(r.made); free(r.bodied);
+    finish_sheet(&r);
+    *nd = n;
     return r.problems;
+}
+
+int doc_parse(doc *d, const char *text, char *err, size_t errn) {
+    int n;
+    return parse(text, &d, &n, 1, err, errn);
+}
+
+int doc_parse_sheets(const char *text, doc **docs, int *n, char *err, size_t errn) {
+    *docs = xmalloc(sizeof(doc));
+    doc_init(&(*docs)[0]);
+    return parse(text, docs, n, 1 << 30, err, errn);
+}
+
+int doc_sheet_lookup(const doc *docs, int n, const char *name) {
+    for (int k = 0; k < n; k++) if (!strcmp(docs[k].sheet, name)) return k;
+    char *e;
+    long k = strtol(name, &e, 10);
+    if (*name && !*e && k >= 1 && k <= n) return (int)k - 1;
+    return -1;
 }
 
 /* ---- writing -------------------------------------------------------------------- */
@@ -555,9 +607,34 @@ static void put_num(buf *b, float v) {
     else buf_printf(b, " %.1f", (double)v);
 }
 
+static void write_doc(buf *b, const doc *d, const char *sel);
+
 char *doc_write(const doc *d, const char *sel) {
     buf b = { 0 };
     buf_puts(&b, "hxuml 1\n");
+    if (d->sheet[0] && !sel) { buf_puts(&b, "sheet "); put_str(&b, d->sheet); buf_putc(&b, '\n'); }
+    write_doc(&b, d, sel);
+    return buf_take(&b);
+}
+
+/* one sheet is written as doc_write writes it; several each start with a sheet line,
+   and one without a name is given its number */
+char *doc_write_sheets(const doc *const *docs, int n) {
+    if (n == 1) return doc_write(docs[0], NULL);
+    buf b = { 0 };
+    buf_puts(&b, "hxuml 1\n");
+    for (int k = 0; k < n; k++) {
+        buf_puts(&b, k ? "\n\nsheet " : "\nsheet ");
+        if (docs[k]->sheet[0]) put_str(&b, docs[k]->sheet);
+        else buf_printf(&b, "\"Sheet %d\"", k + 1);
+        buf_putc(&b, '\n');
+        write_doc(&b, docs[k], NULL);
+    }
+    return buf_take(&b);
+}
+
+static void write_doc(buf *bp, const doc *d, const char *sel) {
+    buf b = *bp;
     if (d->title[0]) { buf_puts(&b, "title "); put_str(&b, d->title); buf_putc(&b, '\n'); }
     if (d->kind[0]) buf_printf(&b, "diagram %s\n", d->kind);
     if (d->dir == DIR_RIGHT) buf_puts(&b, "layout right\n");
@@ -605,5 +682,5 @@ char *doc_write(const doc *d, const char *sel) {
         if (e->id[0]) buf_printf(&b, " id %s", e->id);
         buf_putc(&b, '\n');
     }
-    return buf_take(&b);
+    *bp = b;
 }

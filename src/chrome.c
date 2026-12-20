@@ -26,9 +26,9 @@ static int has_nodes_sel(app *a) { for (int i = 0; i < a->d.nn; i++) if (a->sel[
 
 /* ---- the menus ----------------------------------------------------------------------------- */
 
-static const char *const BAR[] = { "File", "Edit", "Insert", "Diagram", "View", "Help" };
-#define NBAR 6
-static const char BAR_KEYS[] = "feidvh";
+static const char *const BAR[] = { "File", "Edit", "Insert", "Diagram", "Sheet", "View", "Help" };
+#define NBAR 7
+static const char BAR_KEYS[] = "feidsvh";
 
 static const char *const KIND_TITLES[] = { "Freeform", "Class", "Object", "Sequence", "State machine", "Activity",
                                            "Use case", "Component", "Deployment", "System architecture", "Package" };
@@ -91,6 +91,16 @@ static int build_menu(app *a, int which, mitem *m) {
         n = add(m, n, "Title...", NULL, cmd_title, 0, 1, -1);
         break;
     case 4:
+        n = add(m, n, "New Sheet", "Ctrl+T", cmd_new_sheet, 0, 1, -1);
+        n = add(m, n, "Rename Sheet...", NULL, cmd_rename_sheet, -1, 1, -1);
+        n = add(m, n, "Delete Sheet", NULL, cmd_delete_sheet, -1, a->ntabs > 1, -1);
+        n = sep(m, n);
+        n = add(m, n, "Next Sheet", "Ctrl+Tab", cmd_next_sheet, 1, a->ntabs > 1, -1);
+        n = add(m, n, "Previous Sheet", "Ctrl+Shift+Tab", cmd_next_sheet, -1, a->ntabs > 1, -1);
+        n = add(m, n, "Move Sheet Left", "Ctrl+Shift+PgUp", cmd_move_sheet, -1, a->cur_tab > 0, -1);
+        n = add(m, n, "Move Sheet Right", "Ctrl+Shift+PgDn", cmd_move_sheet, 1, a->cur_tab < a->ntabs - 1, -1);
+        break;
+    case 5:
         n = add(m, n, "Zoom In", "Ctrl+=", cmd_zoom, 1, 1, -1);
         n = add(m, n, "Zoom Out", "Ctrl+-", cmd_zoom, -1, 1, -1);
         n = add(m, n, "Actual Size", "Ctrl+0", cmd_zoom, 0, 1, -1);
@@ -99,7 +109,7 @@ static int build_menu(app *a, int which, mitem *m) {
         n = add(m, n, "Snap to Grid", NULL, cmd_snap, 0, 1, a->snap);
         n = add(m, n, "Show Grid", NULL, cmd_grid, 0, 1, a->grid);
         break;
-    case 5:
+    case 6:
         for (int k = 0; k < a->ntut; k++) {
             static char lab[MAX_TUT][96];
             snprintf(lab[k], sizeof lab[k], "Tutorial: %s", a->tut_title[k]);
@@ -335,7 +345,11 @@ int chrome_key(app *a, const hxu_key *k) {
         if (at) { menu_bar_open(a, (int)(at - BAR_KEYS)); return 1; }
     }
     static const struct { uint32_t key; uint16_t mods; void (*run)(app *, intptr_t); intptr_t arg; } KEYS[] = {
-        { 'n', C, cmd_new, 0 }, { 'o', C, cmd_open, 0 }, { 's', C, cmd_save, 0 }, { 's', C | S, cmd_save_as, 0 },
+        { 'n', C, cmd_new, 0 }, { 't', C, cmd_new_sheet, 0 },
+        { HXU_KEY_TAB, C, cmd_next_sheet, 1 }, { HXU_KEY_TAB, C | S, cmd_next_sheet, -1 },
+        { HXU_KEY_PAGE_DOWN, C, cmd_next_sheet, 1 }, { HXU_KEY_PAGE_UP, C, cmd_next_sheet, -1 },
+        { HXU_KEY_PAGE_DOWN, C | S, cmd_move_sheet, 1 }, { HXU_KEY_PAGE_UP, C | S, cmd_move_sheet, -1 },
+        { 'o', C, cmd_open, 0 }, { 's', C, cmd_save, 0 }, { 's', C | S, cmd_save_as, 0 },
         { 'e', C, cmd_export, 0 }, { 'e', C | S, cmd_export, 1 }, { 'q', C, cmd_quit, 0 },
         { 'z', C, cmd_undo, 0 }, { 'y', C, cmd_redo, 0 }, { 'z', C | S, cmd_redo, 0 },
         { 'x', C, cmd_cut, 0 }, { 'c', C, cmd_copy, 0 }, { 'v', C, cmd_paste, 0 }, { 'd', C, cmd_duplicate, 0 },
@@ -352,6 +366,7 @@ int chrome_key(app *a, const hxu_key *k) {
             KEYS[i].run(a, KEYS[i].arg);
             hxu_invalidate(a->canvas);
             hxu_invalidate(a->palette);
+            hxu_invalidate(a->tabbar);
             return 1;
         }
     return 0;
@@ -510,7 +525,7 @@ static int palette_on(hxu_surface *s, hxu_event *e) {
             int over = p->x >= hxu_bounds(s).w;
             if (over || a->drop_over) {
                 a->drop_over = over;
-                view_to_doc(a, p->gx - PALETTE_W, p->gy - MENUBAR_H, &a->drop_x, &a->drop_y);
+                view_to_doc(a, p->gx - PALETTE_W, p->gy - CANVAS_TOP, &a->drop_x, &a->drop_y);
                 hxu_set_cursor(a->ui, over ? HXU_CURSOR_MOVE : HXU_CURSOR_ARROW);
                 hxu_invalidate(a->canvas);
             }
@@ -553,14 +568,14 @@ static int palette_on(hxu_surface *s, hxu_event *e) {
     case HXU_EV_POINTER_UP: {
         if (a->pal_down < 0) return 1;
         prow r = palette_row(a->pal_down);
-        int over = p->x >= hxu_bounds(s).w && p->gy > MENUBAR_H;
+        int over = p->x >= hxu_bounds(s).w && p->gy > CANVAS_TOP;
         int same = palette_row_at(a, p->y) == a->pal_down && !over;
         a->pal_down = -1;
         a->drop_over = 0;
         hxu_set_cursor(a->ui, HXU_CURSOR_ARROW);
         if (over) {
             float x, y;
-            view_to_doc(a, p->gx - PALETTE_W, p->gy - MENUBAR_H, &x, &y);
+            view_to_doc(a, p->gx - PALETTE_W, p->gy - CANVAS_TOP, &x, &y);
             app_add_node(a, r.value, x, y, 1);
         } else if (same) cmd_insert(a, r.value);
         hxu_invalidate(s);

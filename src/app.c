@@ -6,6 +6,7 @@
 #include "version.h"
 #include "util.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -152,7 +153,7 @@ void app_status(app *a, int err, const char *fmt, ...) {
 }
 
 int app_modified(app *a) {
-    char *now = doc_write(&a->d, NULL);
+    char *now = sheets_text(a);
     int m = !a->saved || strcmp(now, a->saved);
     free(now);
     return m;
@@ -162,6 +163,7 @@ void app_title(app *a) {
     char *t = xprintf("%s%s - hxuml", a->file ? path_base(a->file) : "untitled", app_modified(a) ? " *" : "");
     hxu_window_title(a->ui, t);
     free(t);
+    if (a->tabbar) hxu_invalidate(a->tabbar);
 }
 
 void app_sel_grow(app *a) {
@@ -223,30 +225,51 @@ static int load_text(app *a, const char *text, int report) {
     return problems;
 }
 
-static void reset_history(app *a) {
+void app_reset_history(app *a) {
     clear_stack(a->undo, &a->nundo);
     clear_stack(a->redo, &a->nredo);
     stack_push(&a->undo, &a->nundo, &a->cundo, doc_write(&a->d, NULL));
 }
 
-static int open_file(app *a, const char *path) {
+/* replaces every sheet with the file's text. keep: stay on the same sheet with the same view (reloading) */
+static int load_file_text(app *a, const char *text, int keep) {
+    doc *docs;
+    int n;
+    char err[1024];
+    int problems = doc_parse_sheets(text, &docs, &n, err, sizeof err);
+    int show = keep ? a->cur_tab : 0;
+    float ox = a->ox, oy = a->oy, z = a->zoom;
+    sheets_load(a, docs, n, show);
+    free(docs);
+    free(a->saved);
+    a->saved = sheets_text(a);            /* positions found by layout don't count as changes */
+    if (keep && a->cur_tab == show) { a->ox = ox; a->oy = oy; a->zoom = z; } else app_fit(a);
+    if (problems) {
+        char *nl = strchr(err, '\n');
+        if (nl) *nl = 0;
+        app_status(a, 1, "%d problem%s in the file. %s", problems, problems == 1 ? "" : "s", err);
+    }
+    app_title(a);
+    hxu_invalidate(a->canvas);
+    return problems;
+}
+
+int app_open_file(app *a, const char *path) {
     char *text = read_file(path, NULL);
     if (!text) { app_status(a, 1, "can't read %s", path); return -1; }
-    int problems = load_text(a, text, 1);
-    free(text);
     doc_set(&a->file, path);
-    free(a->saved);
-    a->saved = doc_write(&a->d, NULL);    /* positions found by layout don't count as changes */
+    int problems = load_file_text(a, text, 0);
+    free(text);
     a->mtime = file_mtime(path);
-    reset_history(a);
-    app_title(a);
-    app_fit(a);
-    if (!problems) app_status(a, 0, "opened %s: %d nodes, %d edges", path_base(path), a->d.nn, a->d.ne);
+    if (!problems) {
+        if (a->ntabs > 1) app_status(a, 0, "opened %s: %d sheets", path_base(path), a->ntabs);
+        else app_status(a, 0, "opened %s: %d nodes, %d edges", path_base(path), a->d.nn, a->d.ne);
+    }
     return 0;
 }
 
 static int save_to(app *a, const char *path) {
-    char *text = doc_write(&a->d, NULL);
+    char *text = sheets_text(a);
     if (write_file(path, text, strlen(text))) { app_status(a, 1, "can't write %s", path); free(text); return -1; }
     free(a->saved);
     a->saved = text;
@@ -308,12 +331,13 @@ void app_add_node(app *a, int shape, float x, float y, int edit) {
 /* ---- commands --------------------------------------------------------------------------------- */
 
 void app_new_doc(app *a) {
+    sheets_reset(a);
     doc_free(&a->d);
     doc_init(&a->d);
     free(a->file); a->file = NULL;
-    free(a->saved); a->saved = doc_write(&a->d, NULL);
     app_select_none(a);
-    reset_history(a);
+    free(a->saved); a->saved = sheets_text(a);
+    app_reset_history(a);
     a->ox = 0; a->oy = 0; a->zoom = 1;
     app_title(a);
     app_status(a, 0, "new diagram: drag shapes in from the left, or paste .hxuml text (Ctrl+V)");
@@ -325,7 +349,7 @@ void cmd_new(app *a, intptr_t arg) {
     if (app_discard_ok(a, 1)) app_new_doc(a);
 }
 
-static void opened(app *a, const char *path) { if (path && *path) open_file(a, path); }
+static void opened(app *a, const char *path) { if (path && *path) app_open_file(a, path); }
 void cmd_open(app *a, intptr_t arg) {
     (void)arg;
     if (!app_discard_ok(a, 2)) return;
@@ -358,7 +382,19 @@ static void exported(app *a, const char *path, int png) {
 static void exported_svg(app *a, const char *path) { exported(a, path, 0); }
 static void exported_png(app *a, const char *path) { exported(a, path, 1); }
 void cmd_export(app *a, intptr_t png) {
-    char *name = swap_ext(a->file, png ? ".png" : ".svg");
+    const char *ext = png ? ".png" : ".svg";
+    char *name;
+    if (a->ntabs > 1) {                    /* this sheet: shop-Classes.svg */
+        char sheet[128];
+        int j = 0;
+        for (const char *p = a->d.sheet; *p && j < (int)sizeof sheet - 1; p++)
+            sheet[j++] = isalnum((unsigned char)*p) || *p == '-' || *p == '_' || (*p & 0x80) ? *p : '-';
+        if (!j) j = snprintf(sheet, sizeof sheet, "%d", a->cur_tab + 1);
+        sheet[j] = 0;
+        char *stem = swap_ext(a->file, "");
+        name = xprintf("%s-%s%s", stem, sheet, ext);
+        free(stem);
+    } else name = swap_ext(a->file, ext);
     ask_path(a, 1, png ? "Export PNG" : "Export SVG", name, png ? ".png" : ".svg", png ? exported_png : exported_svg);
     free(name);
 }
@@ -367,8 +403,12 @@ void cmd_reload(app *a, intptr_t arg) {
     (void)arg;
     if (!a->file) return;
     if (!app_discard_ok(a, 3)) return;
-    float ox = a->ox, oy = a->oy, z = a->zoom;
-    if (!open_file(a, a->file)) { a->ox = ox; a->oy = oy; a->zoom = z; hxu_invalidate(a->canvas); }
+    char *text = read_file(a->file, NULL);
+    if (!text) { app_status(a, 1, "can't read %s", a->file); return; }
+    int problems = load_file_text(a, text, 1);
+    free(text);
+    a->mtime = file_mtime(a->file);
+    if (!problems) app_status(a, 0, "reloaded %s", path_base(a->file));
 }
 
 void cmd_quit(app *a, intptr_t arg) { (void)arg; if (app_discard_ok(a, 4)) hxu_quit(a->ui, 0); }
@@ -465,15 +505,32 @@ static void view_centre(app *a, float *x, float *y) {
 
 void cmd_paste(app *a, intptr_t arg) {
     (void)arg;
-    size_t n;
-    char *text = hxu_clipboard_get(a->ui, &n);
+    size_t bytes;
+    char *text = hxu_clipboard_get(a->ui, &bytes);
     if (!text) { app_status(a, 1, "the clipboard has no text"); return; }
+    /* text of several sheets (as an AI may write for "a project"): the first goes where a paste goes, the rest become new sheets */
+    doc *docs;
+    int n;
+    doc_parse_sheets(text, &docs, &n, NULL, 0);
     float x, y;
     view_centre(a, &x, &y);
     int fresh = !a->d.nn;
-    paste_text(a, text, x, y, 24);
+    if (n > 1) {
+        char *first = doc_write(&docs[0], NULL);
+        if (fresh && docs[0].sheet[0]) doc_set(&a->d.sheet, docs[0].sheet);
+        paste_text(a, first, x, y, 24);
+        free(first);
+        if (fresh) app_fit(a);
+        for (int k = 1; k < n; k++) sheet_add(a, docs[k]);
+        doc_free(&docs[0]);
+        app_status(a, 0, "pasted %d sheets", n);
+    } else {
+        doc_free(&docs[0]);
+        paste_text(a, text, x, y, 24);
+        if (fresh) app_fit(a);
+    }
+    free(docs);
     hxu_free(text);
-    if (fresh) app_fit(a);
 }
 
 void cmd_duplicate(app *a, intptr_t arg) {
@@ -609,16 +666,10 @@ static void poll_file(app *a) {
     if (!m || m == a->mtime) return;
     a->mtime = m;
     if (app_modified(a)) { app_status(a, 1, "%s changed on disk; File > Reload discards your changes", path_base(a->file)); return; }
-    float ox = a->ox, oy = a->oy, z = a->zoom;
     char *text = read_file(a->file, NULL);
     if (!text) return;
-    int problems = load_text(a, text, 1);
+    int problems = load_file_text(a, text, 1);
     free(text);
-    free(a->saved);
-    a->saved = doc_write(&a->d, NULL);
-    reset_history(a);
-    a->ox = ox; a->oy = oy; a->zoom = z;
-    app_title(a);
     if (!problems) app_status(a, 0, "reloaded %s (changed on disk)", path_base(a->file));
 }
 
@@ -644,7 +695,8 @@ static int root_on(hxu_surface *s, hxu_event *e) {
 static void layout(app *a) {
     hxu_set_anchor(a->menubar, (hxu_anchor){ 0, 0, 65536, 0 }, 0, 0, 0, MENUBAR_H);
     hxu_set_anchor(a->palette_box, (hxu_anchor){ 0, 0, 0, 65536 }, 0, MENUBAR_H, PALETTE_W, -STATUS_H);
-    hxu_set_anchor(a->canvas_box, HXU_STRETCH, PALETTE_W, MENUBAR_H, 0, -STATUS_H);
+    hxu_set_anchor(a->tabbar, (hxu_anchor){ 0, 0, 65536, 0 }, PALETTE_W, MENUBAR_H, 0, CANVAS_TOP);
+    hxu_set_anchor(a->canvas_box, HXU_STRETCH, PALETTE_W, CANVAS_TOP, 0, -STATUS_H);
     hxu_set_anchor(a->status, (hxu_anchor){ 0, 65536, 65536, 65536 }, 0, -STATUS_H, 0, 0);
 }
 
@@ -688,6 +740,7 @@ int app_main(const char *path, const char *shot, const char *replay, const char 
     hxu_set_user(root, a);
     hxu_set_handler(root, root_on);
     chrome_build(a);
+    sheets_build(a);
     canvas_build(a);
     editor_build(a);
     layout(a);
@@ -695,10 +748,10 @@ int app_main(const char *path, const char *shot, const char *replay, const char 
     tutorial_build(a);                                   /* the caption, over everything */
     for (int i = 0; i < 2; i++) hxu_step(a->ui, 0);      /* laid out, so fitting knows the canvas's size */
 
-    a->saved = doc_write(&a->d, NULL);
-    reset_history(a);
+    a->saved = sheets_text(a);
+    app_reset_history(a);
     if (path) {
-        if (file_mtime(path)) open_file(a, path);
+        if (file_mtime(path)) app_open_file(a, path);
         else { doc_set(&a->file, path); app_status(a, 0, "%s is new: it's created when you save", path_base(path)); }
     } else app_status(a, 0, "drag shapes in from the left, double-click to type, drag the blue dot to connect. Ctrl+V pastes .hxuml text from an AI.");
     app_title(a);
@@ -738,16 +791,17 @@ int app_main(const char *path, const char *shot, const char *replay, const char 
         for (int i = 0; i < 4; i++) hxu_step(a->ui, 0);
         rc = shoot(a) ? 1 : 0;
         if (getenv("HXUML_DUMP")) {                      /* for tests: the diagram and the selection */
-            char *t = doc_write(&a->d, NULL);
+            char *t = sheets_text(a);           /* the whole file; selected: on the sheet on show */
             fprintf(stderr, "%s--\nselected:", t);
             for (int i = 0; i < a->d.nn; i++) if (a->sel[i]) fprintf(stderr, " %s", a->d.nodes[i].id);
-            fprintf(stderr, "\nedge: %d\neditor: %d\nstatus: %s\n", a->sel_edge, a->ed_mode, a->status_text);
+            fprintf(stderr, "\nedge: %d\neditor: %d\nsheets: %d, showing %d\nstatus: %s\n", a->sel_edge, a->ed_mode, a->ntabs, a->cur_tab + 1, a->status_text);
             free(t);
         }
         if ((replay || play) && hxu_replay_missed(a->ui)) { fprintf(stderr, "hxuml: the replay missed %d surfaces\n", hxu_replay_missed(a->ui)); rc = 1; }
     } else rc = hxu_run(a->ui);
 
     tutorials_free(a);
+    sheets_free(a);
     hxu_path_free(a->path);
     for (int k = 0; k < 3; k++) if (a->font[k]) hxu_font_free(a->font[k]);
     hxu_close(a->ui);
