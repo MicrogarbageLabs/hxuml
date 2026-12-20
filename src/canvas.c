@@ -185,6 +185,16 @@ static void canvas_draw(hxu_surface *s, hxu_canvas *c) {
         hxu_fill(c, r, 0, 0x223D8BFFu);
         hxu_stroke(c, r, 0, HXU_DP(1), C_PICK);
     }
+    if ((a->mode == MODE_MOVE || a->mode == MODE_BEND) && a->moved)
+        for (int k = 0; k < a->nguide; k++) {
+            const float *g = a->guide[k];
+            /* from what it lines up with to a little past the dragged thing */
+            float ux = g[2] - g[0], uy = g[3] - g[1], len = hypotf(ux, uy), ext = 14 / a->zoom;
+            if (len < 0.01f) continue;
+            ux /= len; uy /= len;
+            hxu_line(c, doc_to_view_x(a, g[0] - ux * ext), doc_to_view_y(a, g[1] - uy * ext),
+                     doc_to_view_x(a, g[2] + ux * ext), doc_to_view_y(a, g[3] + uy * ext), HXU_DP(1), HXU_CAP_BUTT, C_GUIDE);
+        }
     if (a->pal_down >= 0 && a->drop_over) {
         hxu_unit x = doc_to_view_x(a, a->drop_x), y = doc_to_view_y(a, a->drop_y);
         hxu_unit w = HXU_DP(100 * a->zoom), h = HXU_DP(56 * a->zoom);
@@ -232,11 +242,60 @@ static void move_bends(app *a, float dx, float dy, int from_start) {
     }
 }
 
-static void move_to(app *a, float dx, float dy) {
-    if (a->snap && a->drag_node >= 0) {
-        float nx = a->start_xy[2 * a->drag_node] + dx, ny = a->start_xy[2 * a->drag_node + 1] + dy;
-        dx += roundf(nx / 10) * 10 - nx;
-        dy += roundf(ny / 10) * 10 - ny;
+/* Shift held while dragging: the move keeps to one axis, whichever it has gone further along */
+static int shift_held(app *a, uint16_t mods) { return (mods & HXU_MOD_SHIFT) || a->shift_down; }
+
+/* ---- lining up: a dragged node's centre, or a bend, comes into line with what it is linked to ---- */
+
+#define ALIGN_PX 8   /* how near, on screen, it must come to snap into line */
+
+/* where the leg of edge e that leaves node i heads first: its nearest bend, or the centre of the node at the
+   other end; 0 for none to line up with (a message, a self-loop, another edge, or one that moves as a whole) */
+static int leg_end(app *a, int e, int i, float *x, float *y) {
+    const edge *ed = &a->d.edges[e];
+    if ((ed->from != i && ed->to != i) || ed->from == ed->to || dia_is_message(&a->d, e)) return 0;
+    if (moving(a, ed->from) && moving(a, ed->to)) return 0;
+    if (ed->nvia) {
+        int k = ed->from == i ? 0 : ed->nvia - 1;
+        *x = ed->via[2 * k]; *y = ed->via[2 * k + 1];
+        return 1;
+    }
+    const node *o = &a->d.nodes[ed->from == i ? ed->to : ed->from];
+    *x = o->x + o->w / 2; *y = o->y + o->h / 2;
+    return 1;
+}
+
+/* c is within *best of t: it is the nearest so far, and *shift brings it there */
+static void nearer(float c, float t, float *best, float *shift, int *found) {
+    if (fabsf(t - c) < *best) { *best = fabsf(t - c); *shift = t - c; *found = 1; }
+}
+
+/* a guide for each axis on which x y lies exactly in line with tx ty */
+static void add_guides(app *a, float x, float y, float tx, float ty) {
+    if (fabsf(x - tx) < 0.01f && a->nguide < 8) { float *g = a->guide[a->nguide++]; g[0] = x; g[1] = ty; g[2] = x; g[3] = y; }
+    if (fabsf(y - ty) < 0.01f && a->nguide < 8) { float *g = a->guide[a->nguide++]; g[0] = tx; g[1] = y; g[2] = x; g[3] = y; }
+}
+
+static void move_to(app *a, float dx, float dy, int lock) {
+    int keep_x = 0, keep_y = 0;                  /* the axis Shift holds still */
+    if (lock) { if (fabsf(dx) >= fabsf(dy)) { dy = 0; keep_y = 1; } else { dx = 0; keep_x = 1; } }
+    int dn = a->drag_node;
+    if (dn >= 0) {
+        /* the node under the pointer lines its centre up with the nodes and bends its lines lead to;
+           an axis that doesn't line up keeps to the grid */
+        const node *n = &a->d.nodes[dn];
+        float sx0 = a->start_xy[2 * dn], sy0 = a->start_xy[2 * dn + 1];
+        float cx = sx0 + dx + n->w / 2, cy = sy0 + dy + n->h / 2;
+        float bx = ALIGN_PX / a->zoom, by = bx, sx = 0, sy = 0;
+        int ax = 0, ay = 0;
+        for (int e = 0; e < a->d.ne; e++) {
+            float tx, ty;
+            if (!leg_end(a, e, dn, &tx, &ty)) continue;
+            if (!keep_x) nearer(cx, tx, &bx, &sx, &ax);
+            if (!keep_y) nearer(cy, ty, &by, &sy, &ay);
+        }
+        if (ax) dx += sx; else if (a->snap) dx += roundf((sx0 + dx) / 10) * 10 - (sx0 + dx);
+        if (ay) dy += sy; else if (a->snap) dy += roundf((sy0 + dy) / 10) * 10 - (sy0 + dy);
     }
     for (int i = 0; i < a->d.nn; i++) {
         if (!is_mover(a, i)) continue;
@@ -244,6 +303,76 @@ static void move_to(app *a, float dx, float dy) {
         doc_move(&a->d, i, a->start_xy[2 * i] + dx - n->x, a->start_xy[2 * i + 1] + dy - n->y);
     }
     move_bends(a, dx, dy, 1);
+    a->nguide = 0;
+    if (dn >= 0) {
+        const node *n = &a->d.nodes[dn];
+        for (int e = 0; e < a->d.ne; e++) {
+            float tx, ty;
+            if (leg_end(a, e, dn, &tx, &ty)) add_guides(a, n->x + n->w / 2, n->y + n->h / 2, tx, ty);
+        }
+    }
+}
+
+/* the point on either side of bend k: the bend before or after it, or the centre of the node at that end */
+static void bend_neighbour(app *a, const edge *ed, int k, float *x, float *y) {
+    if (k >= 0 && k < ed->nvia) { *x = ed->via[2 * k]; *y = ed->via[2 * k + 1]; return; }
+    const node *n = &a->d.nodes[k < 0 ? ed->from : ed->to];
+    *x = n->x + n->w / 2; *y = n->y + n->h / 2;
+}
+
+/* Shift held while dragging bend k: line it up with its neighbours so the legs either side run level or
+   upright. Each axis takes the nearer neighbour's; if both would come from one neighbour, the bend would sit
+   on it, so only the axis that is nearer still is locked and the other stays free. */
+static void lock_bend(app *a, const edge *ed, int k, float *x, float *y) {
+    float px, py, nx, ny;
+    bend_neighbour(a, ed, k - 1, &px, &py);
+    bend_neighbour(a, ed, k + 1, &nx, &ny);
+    int xp = fabsf(*x - px) <= fabsf(*x - nx), yp = fabsf(*y - py) <= fabsf(*y - ny);
+    float lx = xp ? px : nx, ly = yp ? py : ny;
+    if (xp != yp) { *x = lx; *y = ly; }
+    else if (fabsf(*x - lx) <= fabsf(*y - ly)) *x = lx;
+    else *y = ly;
+}
+
+/* the pointer, at x y in the diagram, drags whatever MODE_MOVE or MODE_BEND holds */
+static void drag_to(app *a, float x, float y, int lock) {
+    if (a->mode == MODE_MOVE) {
+        float dx = x - a->down_x, dy = y - a->down_y;
+        if (!a->moved && hypotf(dx, dy) * a->zoom < 3) return;
+        a->moved = 1;
+        move_to(a, dx, dy, lock);
+    } else if (a->mode == MODE_BEND) {
+        if (!a->moved && hypotf(x - a->down_x, y - a->down_y) * a->zoom < 3) return;
+        edge *ed = &a->d.edges[a->sel_edge];
+        if (a->bend_k >= ed->nvia) return;
+        float px, py, nx, ny;
+        bend_neighbour(a, ed, a->bend_k - 1, &px, &py);
+        bend_neighbour(a, ed, a->bend_k + 1, &nx, &ny);
+        if (lock) {
+            if (a->snap) { x = roundf(x / 10) * 10; y = roundf(y / 10) * 10; }
+            lock_bend(a, ed, a->bend_k, &x, &y);
+        } else {
+            /* near enough to level or upright with a neighbour: exactly so; otherwise the grid */
+            float bx = ALIGN_PX / a->zoom, by = bx, sx = 0, sy = 0;
+            int ax = 0, ay = 0;
+            nearer(x, px, &bx, &sx, &ax); nearer(x, nx, &bx, &sx, &ax);
+            nearer(y, py, &by, &sy, &ay); nearer(y, ny, &by, &sy, &ay);
+            x = ax ? x + sx : a->snap ? roundf(x / 10) * 10 : x;
+            y = ay ? y + sy : a->snap ? roundf(y / 10) * 10 : y;
+        }
+        ed->via[2 * a->bend_k] = x;
+        ed->via[2 * a->bend_k + 1] = y;
+        a->nguide = 0;
+        add_guides(a, x, y, px, py);
+        add_guides(a, x, y, nx, ny);
+        a->moved = 1;
+    }
+}
+
+/* Shift pressed or let go mid-drag: the drag takes it up at once, without waiting for the pointer to move */
+static void shift_changed(app *a, hxu_surface *s, int down) {
+    a->shift_down = down;
+    if ((a->mode == MODE_MOVE || a->mode == MODE_BEND) && a->moved) { drag_to(a, a->last_x, a->last_y, down); hxu_invalidate(s); }
 }
 
 /* after a move: each moved node belongs to the container its centre landed in */
@@ -454,13 +583,7 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
             a->ox = a->pan_ox - (HXU_TO_DP(p->gx) - a->gx0) / a->zoom;
             a->oy = a->pan_oy - (HXU_TO_DP(p->gy) - a->gy0) / a->zoom;
             break;
-        case MODE_MOVE: {
-            float dx = x - a->down_x, dy = y - a->down_y;
-            if (!a->moved && hypotf(dx, dy) * a->zoom < 3) return 1;
-            a->moved = 1;
-            move_to(a, dx, dy);
-            break;
-        }
+        case MODE_MOVE: case MODE_BEND: drag_to(a, x, y, shift_held(a, p->mods)); break;
         case MODE_RESIZE: {
             node *n = &a->d.nodes[a->drag_node];
             float w = x - n->x, h = y - n->y;
@@ -478,15 +601,6 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
             break;
         }
         case MODE_CONNECT: if (hypotf(x - a->down_x, y - a->down_y) * a->zoom > 8) a->moved = 1; break;
-        case MODE_BEND: {
-            if (!a->moved && hypotf(x - a->down_x, y - a->down_y) * a->zoom < 3) return 1;
-            edge *ed = &a->d.edges[a->sel_edge];
-            if (a->bend_k >= ed->nvia) break;
-            ed->via[2 * a->bend_k] = a->snap ? roundf(x / 10) * 10 : x;
-            ed->via[2 * a->bend_k + 1] = a->snap ? roundf(y / 10) * 10 : y;
-            a->moved = 1;
-            break;
-        }
         }
         hxu_invalidate(s);
         return 1;
@@ -541,6 +655,7 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
     }
     case HXU_EV_KEY_DOWN: {
         hxu_key *k = e->data;
+        if (k->key == HXU_KEY_SHIFT) { shift_changed(a, s, 1); return 0; }
         if (k->mods & (HXU_MOD_CTRL | HXU_MOD_ALT)) return 0;
         float step = k->mods & HXU_MOD_SHIFT ? 10 : 1;
         float dx = 0, dy = 0;
@@ -579,8 +694,10 @@ static int canvas_on(hxu_surface *s, hxu_event *e) {
     case HXU_EV_KEY_UP: {
         hxu_key *k = e->data;
         if (k->key == HXU_KEY_SPACE) { a->space_down = 0; return 1; }
+        if (k->key == HXU_KEY_SHIFT) shift_changed(a, s, 0);
         return 0;
     }
+    case HXU_EV_BLUR: a->shift_down = 0; a->space_down = 0; return 0;
     }
     return 0;
 }

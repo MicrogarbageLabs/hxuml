@@ -102,6 +102,8 @@ build/hxuml examples/sequence.hxuml
 | Drag the blue dot into empty space | make a new node of the same kind, connected |
 | Double-click a line | edit its label (`from: 1` / `to: 0..*` lines add multiplicities) |
 | Click a line, then drag a dot on it | bend it there; drag a square to move a bend, double-click a square to remove it, or right-click > Straighten to remove them all |
+| Drag a node or a bend near to level or upright with what it's linked to | it snaps into line, and a pink guide shows what it lines up with (a node lines up by its centre) |
+| Hold Shift while dragging | lock the drag: a node moves only across or only up and down; a bend lines up with its neighbours so the legs either side run level or upright |
 | Right-click | change a line's kind, reverse it, route it at right angles; change a node's colour or shape |
 | Drag a node into a package, cloud, server or boundary | put it inside; drag it out to take it out |
 | Drag a sequence message up or down | move it (the messages after it follow) |

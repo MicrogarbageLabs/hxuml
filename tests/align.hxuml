@@ -1,0 +1,9 @@
+hxuml 1
+title "Lining up (tests/align.rec)"
+
+node A rect size 80 40 at 40 40
+node E rect "small" size 50 30 at 300 200
+node F rect "far" size 80 40 at 440 40
+
+edge A -> E
+edge E -> F

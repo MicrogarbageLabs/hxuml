@@ -20,6 +20,7 @@
 #define C_CANVAS  0xFFF6F7F9u
 #define C_GRID    0xFFD3D8DEu
 #define C_PICK    0xFF2F7BF5u        /* selection on the canvas */
+#define C_GUIDE   0xFFE0407Bu        /* a guide: what a dragged node or bend lines up with */
 
 #define MENUBAR_H HXU_DP(28)
 #define STATUS_H  HXU_DP(24)
@@ -93,9 +94,11 @@ struct app {
     float        *start_xy;                         /* per node, at the start of a move */
     float       **via0; int nvia0;                  /* per edge, its bend points at the start of a move */
     int           bend_k, bend_new;                 /* the bend point being dragged; made by this drag */
+    float         guide[8][4]; int nguide;          /* while dragging: lines showing what the dragged thing lines up with */
     uint64_t      last_click_us;
     float         last_click_x, last_click_y;
     int           space_down;
+    int           shift_down;      /* Shift, as its own key events say: locks a drag to an axis */
 
     /* the palette */
     float         pal_scroll;

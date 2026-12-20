@@ -1,0 +1,12 @@
+# hxui 2
+# Dragged things line up with what they're linked to. Drag "small" up until its
+# centre is 6 short of level with A's: it snaps level (y 45, where the grid
+# would say 50). Then bend the line from A to "small" and drag the bend to 5
+# right of under A's centre: it snaps under it (x 80, where the grid says 90).
++10 move /view/canvas#E 0.5 0.5 10
++5 dragto /view/canvas#A 3.5625 0.65 20
++10 move /view/canvas#A>E 0.5 0.5 10
++5 click
++10 move /view/canvas#A>E.dot1 0.5 0.5 10
++5 dragto /view/canvas#A 0.5625 4 20
++20 wait

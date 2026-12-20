@@ -1,0 +1,14 @@
+# hxui 2
+# Shift locks a drag to an axis: select the line from A to B, hold Shift and
+# drag its dot towards "here"; the new bend lines up under A's centre. Then,
+# Shift still held, drag "there" up and left towards "here"; it moves only left.
+# (1073741834 is HXU_KEY_SHIFT: a held key, as a drag's own modifiers can't be scripted.)
++10 move /view/canvas#A>B 0.5 0.5 10
++5 click
++10 move /view/canvas#A>B.dot1 0.5 0.5 10
++5 key down 1073741834 1073741834 1 0
++5 dragto /view/canvas#C 0.5 0.5 20
++10 move /view/canvas#D 0.5 0.5 10
++5 dragto /view/canvas#C 0.5 0.5 20
++5 key up 1073741834 1073741834 0 0
++20 wait

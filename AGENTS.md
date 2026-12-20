@@ -506,6 +506,9 @@ the diagram over.
   the pointer is. `click` clicks where the pointer is, and `click 1 2`
   double-clicks. `type "TEXT" [PER_SECOND]` types it (`\n` is Enter).
   `press KEYS` presses a key, such as `ctrl+enter`, `enter`, `esc`, `ctrl+l` or `f2`.
+  To hold a key through a drag (Shift locks a drag to an axis), write
+  `key down 1073741834 1073741834 1 0` before it and `key up 1073741834 1073741834 0 0`
+  after (1073741834 is Shift); see `tests/lock.rec`.
 - **Targets** are a surface path and a point in it as fractions (0.5 0.5 is
   the middle), optionally `#SPOT` to aim at something inside it:
 

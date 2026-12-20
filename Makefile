@@ -8,7 +8,9 @@
 #   make test-alone  the same tests without hxci: one process, every test, in order
 #   make test-gui    the editor driven by tests/edit.rec (drag in, type, connect, relabel, save)
 #                    tests/sheets.rec (add, rename, reorder sheets) and tests/bends.rec (bend
-#                    points: make, move, remove, carry along); needs a display
+#                    points: make, move, remove, carry along), tests/lock.rec (Shift
+#                    locks a drag to an axis), tests/align.rec (drags line up with what they're
+#                    linked to); needs a display
 #   make test-tutorials  every tutorial played in real time (about 1.5 minutes): it must miss nothing
 #                    and leave the diagram it describes; needs a display
 #   make examples    every example exported to build/examples/*.svg and *.png
@@ -97,7 +99,13 @@ test-gui: $(B)/hxuml
 	grep -q '^node Customer class' $(B)/test-sheets.out
 	HXUML_DUMP=1 $(B)/hxuml tests/bends.hxuml --replay tests/bends.rec --shot $(B)/test-bends.png 2> $(B)/test-bends.out
 	grep -q '^edge A -> B via 330 310$$' $(B)/test-bends.out
-	@echo "test-gui: ok (screenshots in $(B)/test-gui.png, test-sheets.png and test-bends.png)"
+	HXUML_DUMP=1 $(B)/hxuml tests/bends.hxuml --replay tests/lock.rec --shot $(B)/test-lock.png 2> $(B)/test-lock.out
+	grep -q '^edge A -> B via 80 250$$' $(B)/test-lock.out
+	grep -q '^node D text "there" at 220 300$$' $(B)/test-lock.out
+	HXUML_DUMP=1 $(B)/hxuml tests/align.hxuml --replay tests/align.rec --shot $(B)/test-align.png 2> $(B)/test-align.out
+	grep -q '^node E rect "small" at 300 45 size 50 30$$' $(B)/test-align.out
+	grep -q '^edge A -> E via 80 200$$' $(B)/test-align.out
+	@echo "test-gui: ok (screenshots in $(B)/test-gui.png, test-sheets.png, test-bends.png, test-lock.png and test-align.png)"
 
 test-tutorials: $(B)/hxuml
 	HXUML_DUMP=1 $(B)/hxuml --play tutorials/first-class-diagram.rec --shot $(B)/tut1.png 2> $(B)/tut1.out
