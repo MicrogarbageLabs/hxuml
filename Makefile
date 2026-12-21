@@ -10,7 +10,7 @@
 #                    tests/sheets.rec (add, rename, reorder sheets) and tests/bends.rec (bend
 #                    points: make, move, remove, carry along), tests/lock.rec (Shift
 #                    locks a drag to an axis), tests/align.rec (drags line up with what they're
-#                    linked to); needs a display
+#                    linked to), tests/files.rec (New, Open, Save As); needs a display
 #   make test-tutorials  every tutorial played in real time (about 1.5 minutes): it must miss nothing
 #                    and leave the diagram it describes; needs a display
 #   make examples    every example exported to build/examples/*.svg and *.png
@@ -89,7 +89,7 @@ test-alone: $(TEST_BIN) $(B)/hxuml-san
 
 test-gui: $(B)/hxuml
 	rm -f $(B)/t1.hxuml
-	HXUML_DUMP=1 HXUML_NO_NATIVE_DIALOG=1 $(B)/hxuml --replay tests/edit.rec --shot $(B)/test-gui.png 2> $(B)/test-gui.out
+	HXUML_DUMP=1 $(B)/hxuml --replay tests/edit.rec --shot $(B)/test-gui.png 2> $(B)/test-gui.out
 	grep -q 'edge Order ..|> Payable "implements"' $(B)/t1.hxuml
 	grep -q '^| + total(): Money' $(B)/t1.hxuml
 	grep -q '^status: saved t1.hxuml' $(B)/test-gui.out
@@ -105,7 +105,11 @@ test-gui: $(B)/hxuml
 	HXUML_DUMP=1 $(B)/hxuml tests/align.hxuml --replay tests/align.rec --shot $(B)/test-align.png 2> $(B)/test-align.out
 	grep -q '^node E rect "small" at 300 45 size 50 30$$' $(B)/test-align.out
 	grep -q '^edge A -> E via 80 200$$' $(B)/test-align.out
-	@echo "test-gui: ok (screenshots in $(B)/test-gui.png, test-sheets.png, test-bends.png, test-lock.png and test-align.png)"
+	cp examples/class.hxuml $(B)/files.hxuml
+	HXUML_DUMP=1 $(B)/hxuml $(B)/files.hxuml --replay tests/files.rec --shot $(B)/test-files.png 2> $(B)/test-files.out
+	grep -q '^node Order class' $(B)/test-files.out
+	grep -q '^status: saved files.hxuml' $(B)/test-files.out
+	@echo "test-gui: ok (screenshots in $(B)/test-gui.png, test-sheets.png, test-bends.png, test-lock.png, test-align.png and test-files.png)"
 
 test-tutorials: $(B)/hxuml
 	HXUML_DUMP=1 $(B)/hxuml --play tutorials/first-class-diagram.rec --shot $(B)/tut1.png 2> $(B)/tut1.out

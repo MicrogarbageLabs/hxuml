@@ -1,0 +1,22 @@
+# hxui 2
+# New, Open and Save As, in the boxes hxuml draws itself. Delete a node, then
+# File > New: it asks about the change; Don't Save. Open the file again by
+# typing part of its name (Enter opens the one picked): the node is back.
+# Save As over the same file: it asks first; Replace.
++30 move /view/canvas#Order 0.5 0.5 10
++5 click
++5 press delete
++10 move /menubar#File 0.5 0.5 10
++10 click
++20 move /menus/menu#New 0.35 0.5 10
++10 click
++20 move /dialog/box#DontSave 0.5 0.5 15
++10 click
++20 press ctrl+o
++10 type "build/files" 20
++10 press enter
++30 press ctrl+shift+s
++20 press enter
++20 move /dialog/box#Replace 0.5 0.5 15
++10 click
++30 wait

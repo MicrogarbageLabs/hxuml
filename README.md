@@ -118,8 +118,11 @@ build/hxuml examples/sequence.hxuml
 | Double-click a tab, or right-click it | rename it; delete it with its × or the menu |
 | Drag a tab, or Ctrl+Shift+PgUp / PgDn | put the sheets in another order |
 
-Open and Save use the system's file dialog: the Windows one, or zenity or
-kdialog on Linux. Without either, the file name is asked for in the window.
+Open, Save As and Export ask for the file in a box in the window, the same on
+every system: type a path (Tab completes) or pick from the folder listed below
+it, and jump with the buttons along the bottom to Home, Documents, the Desktop
+or, on Windows, a drive. Saving over a file that's already there asks first. New,
+Open, Reload, Quit and closing the window ask whether to save unsaved changes.
 
 ## The command line
 

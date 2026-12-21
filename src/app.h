@@ -73,8 +73,6 @@ struct app {
     char         *sel;            /* per node */
     int           sel_cap;
     int           sel_edge;       /* -1 */
-    int           confirm;        /* the next discard-changes command goes ahead */
-    int           confirm_what;
 
     float         ox, oy, zoom;   /* the view: the diagram point at the canvas's top left */
     int           snap, grid;
@@ -125,6 +123,7 @@ struct app {
     tabstate     *tabs;
     int           ntabs, cur_tab, tab_hover, tab_hover_close;
     hxu_surface  *tabbar;
+    hxu_surface  *dlg_scrim, *dlg_box, *dlg_clip, *dlg_field;   /* a box over the window that asks (filedlg.c) */
 
     char          status_text[512];
     int           status_err;
@@ -137,7 +136,7 @@ void  app_changed(app *a);                 /* after any edit: lay out, remember 
 void  app_status(app *a, int err, const char *fmt, ...);
 void  app_title(app *a);
 int   app_modified(app *a);
-int   app_discard_ok(app *a, int what);   /* no unsaved changes, or asked twice: go ahead */
+void  app_then(app *a, const char *doing, void (*go)(app *a));   /* go, once unsaved changes are saved or let go */
 void  app_new_doc(app *a);                /* an empty, untitled diagram, without asking */
 int   app_open_file(app *a, const char *path);   /* every sheet; 0 if read */
 void  app_reset_history(app *a);
@@ -235,8 +234,15 @@ void  editor_prompt(app *a, const char *caption, const char *initial, void (*don
 void  editor_commit(app *a);
 void  editor_cancel(app *a);
 
-/* filedlg.c: the system's file chooser, else a prompt */
+/* filedlg.c: boxes over the window that ask. A file: done gets the path chosen (not called if cancelled).
+   A choice: chose gets the answer's index; the last answer (Cancel) is also what Esc gives */
 void  ask_path(app *a, int save, const char *title, const char *initial, const char *ext,
                void (*done)(app *a, const char *path));
+void  ask_choice(app *a, const char *question, const char *detail, const char *main_label, const char *other,
+                 const char *cancel_label, void (*chose)(app *a, int k));
+int   dialog_open(app *a);
+int   dialog_spot(app *a, const char *name, hxu_rect *r);
+void  dialog_build(app *a);
+void  dialog_free(app *a);
 
 #endif

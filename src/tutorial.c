@@ -68,13 +68,21 @@ int tutorial_play(app *a, const char *script, const char *title) {
     return bad;
 }
 
-void cmd_tutorial(app *a, intptr_t k) {
+static int tut_k;
+static void tutorial_start(app *a) {
+    intptr_t k = tut_k;
     if (k < 0 || k >= a->ntut) return;
-    if (!app_discard_ok(a, 5)) return;
     char *script = read_file(a->tut_file[k], NULL);
     if (!script) { app_status(a, 1, "can't read %s", a->tut_file[k]); return; }
     tutorial_play(a, script, a->tut_title[k]);
     free(script);
+}
+
+/* a tutorial starts from an empty diagram */
+void cmd_tutorial(app *a, intptr_t k) {
+    if (k < 0 || k >= a->ntut) return;
+    tut_k = (int)k;
+    app_then(a, "starting the tutorial", tutorial_start);
 }
 
 /* ---- the caption ------------------------------------------------------------------------------ */
@@ -169,5 +177,6 @@ int app_spot(hxu_surface *s, const char *name, hxu_rect *r, void *ctx) {
     app *a = ctx;
     if (s == a->canvas) return canvas_spot(a, name, r);
     if (s == a->tabbar) return sheets_spot(a, name, r);
+    if (s == a->dlg_box) return dialog_spot(a, name, r);
     return chrome_spot(a, s, name, r);
 }

@@ -624,9 +624,10 @@ On macOS only the command line exists so far (`hxuml`, no editor window).
   portable C: they build on macOS with clang.
 - **Testing the editor without hands:** `hxuml FILE --replay script.rec --shot out.png`
   replays an hxui recording (see `tests/edit.rec`), saves a screenshot, and quits.
-  `HXUML_DUMP=1` also prints the resulting diagram and selection. Set
-  `HXUML_NO_NATIVE_DIALOG=1` so file names are asked in the window instead of
-  a system dialog.
+  `HXUML_DUMP=1` also prints the resulting diagram and selection. File
+  boxes and questions are drawn in the window (`src/filedlg.c`), so a script
+  can drive them: `/dialog/box#Save`, `#DontSave`, `#Replace`, `#Cancel`, a place
+  (`#Home`), or a file in the list by name (see `tests/files.rec`).
 - **Style:** small functions, comments that say why, units are diagram units
   (1/96 inch) everywhere except hxui's fixed-point `hxu_unit`. Every format
   change needs a reader change, a writer change, a test in `tests/test.c`,

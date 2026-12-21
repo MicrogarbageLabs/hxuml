@@ -70,7 +70,6 @@ static void leave_current(app *a) {
     menu_close(a);
     a->mode = MODE_NONE;
     a->drag_node = a->hover_node = -1;
-    a->confirm = 0;
 }
 
 static void show_current(app *a, int fit) {
@@ -204,21 +203,12 @@ void cmd_move_sheet(app *a, intptr_t dir) {
     app_title(a);
 }
 
-/* A sheet with something on it is asked about once: deleting it again goes ahead.
-   It can't be undone (undo works within a sheet), short of closing without saving. */
-void cmd_delete_sheet(app *a, intptr_t k) {
-    if (k < 0) k = a->cur_tab;
-    if (k >= a->ntabs) return;
+/* Deleting the sheet on show. It can't be undone (undo works within a sheet), short of closing without
+   saving, so a sheet with something on it is asked about first. */
+static void delete_current(app *a) {
+    int k = a->cur_tab;
     char name[256];
-    sheet_name(a, (int)k, name, sizeof name);
-    if (a->ntabs == 1) { app_status(a, 1, "a file keeps at least one sheet"); return; }
-    if (k != a->cur_tab) sheet_switch(a, (int)k);
-    if (a->d.nn && !(a->confirm && a->confirm_what == 6)) {
-        a->confirm = 1;
-        a->confirm_what = 6;
-        app_status(a, 1, "Delete the sheet \"%s\" and its %d node%s? Do it again to delete it; undo can't bring it back.", name, a->d.nn, a->d.nn == 1 ? "" : "s");
-        return;
-    }
+    sheet_name(a, k, name, sizeof name);
     leave_current(a);
     tabstate gone;
     stash(a, &gone);
@@ -231,6 +221,21 @@ void cmd_delete_sheet(app *a, intptr_t k) {
     a->tab_hover = -1;
     show_current(a, fit);
     app_status(a, 0, "deleted the sheet \"%s\"", name);
+}
+
+static void delete_chosen(app *a, int answer) { if (answer == 0) delete_current(a); }
+
+void cmd_delete_sheet(app *a, intptr_t k) {
+    if (k < 0) k = a->cur_tab;
+    if (k >= a->ntabs) return;
+    if (a->ntabs == 1) { app_status(a, 1, "a file keeps at least one sheet"); return; }
+    if (k != a->cur_tab) sheet_switch(a, (int)k);
+    if (!a->d.nn) { delete_current(a); return; }
+    char name[256];
+    sheet_name(a, (int)k, name, sizeof name);
+    char *q = xprintf("Delete the sheet \"%s\" and its %d node%s?", name, a->d.nn, a->d.nn == 1 ? "" : "s");
+    ask_choice(a, q, "Undo can't bring a deleted sheet back.", "Delete Sheet", NULL, "Cancel", delete_chosen);
+    free(q);
 }
 
 static void renamed(app *a, const char *text) {

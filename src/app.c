@@ -200,7 +200,6 @@ void app_changed(app *a) {
         stack_push(&a->undo, &a->nundo, &a->cundo, text);
         clear_stack(a->redo, &a->nredo);
     }
-    a->confirm = 0;
     hxu_invalidate(a->canvas);
     hxu_invalidate(a->status);
     app_title(a);
@@ -280,14 +279,29 @@ static int save_to(app *a, const char *path) {
     return 0;
 }
 
-/* a command that throws away changes asks once: doing it again goes ahead */
-int app_discard_ok(app *a, int what) {
-    if (!app_modified(a)) return 1;
-    if (a->confirm && a->confirm_what == what) { a->confirm = 0; return 1; }
-    a->confirm = 1;
-    a->confirm_what = what;
-    app_status(a, 1, "There are unsaved changes. Ctrl+S saves them; do that again to discard them.");
-    return 0;
+/* A command that would throw away unsaved changes asks first: Save (then go on, once saved), Don't Save
+   (go on), or Cancel. With nothing unsaved it goes on at once. */
+static void (*then_go)(app *a);
+
+static void saved_then(app *a, const char *path);
+static void then_chose(app *a, int k) {
+    void (*go)(app *) = then_go;
+    if (k == 1) { then_go = NULL; if (go) go(a); return; }
+    if (k != 0) { then_go = NULL; return; }
+    if (!a->file) {                                     /* untitled: where to save it, then go on */
+        ask_path(a, 1, "Save the diagram as", "diagram.hxuml", ".hxuml", saved_then);
+        return;
+    }
+    then_go = NULL;
+    if (!save_to(a, a->file) && go) go(a);
+}
+
+void app_then(app *a, const char *doing, void (*go)(app *a)) {
+    if (!app_modified(a)) { go(a); return; }
+    then_go = go;
+    char *q = xprintf("Save the changes to %s before %s?", a->file ? path_base(a->file) : "this diagram", doing);
+    ask_choice(a, q, "If you don't save them, they're lost.", "Save", "Don't Save", "Cancel", then_chose);
+    free(q);
 }
 
 /* ---- adding --------------------------------------------------------------------------------- */
@@ -344,16 +358,20 @@ void app_new_doc(app *a) {
     hxu_invalidate(a->canvas);
 }
 
-void cmd_new(app *a, intptr_t arg) {
-    (void)arg;
-    if (app_discard_ok(a, 1)) app_new_doc(a);
-}
+void cmd_new(app *a, intptr_t arg) { (void)arg; app_then(a, "starting a new one", app_new_doc); }
 
-static void opened(app *a, const char *path) { if (path && *path) app_open_file(a, path); }
+/* Open: the file first, then (if there are unsaved changes) what to do about them */
+static char *to_open;
+static void open_chosen(app *a) { char *p = to_open; to_open = NULL; if (p) app_open_file(a, p); free(p); }
+static void opened(app *a, const char *path) {
+    if (!path || !*path) return;
+    free(to_open);
+    to_open = xstrdup(path);
+    app_then(a, "opening another", open_chosen);
+}
 void cmd_open(app *a, intptr_t arg) {
     (void)arg;
-    if (!app_discard_ok(a, 2)) return;
-    ask_path(a, 0, "Open a diagram", a->file ? a->file : "", ".hxuml", opened);
+    ask_path(a, 0, "Open a diagram", a->file ? a->file : NULL, ".hxuml", opened);
 }
 
 static void saved_as(app *a, const char *path) {
@@ -361,6 +379,13 @@ static void saved_as(app *a, const char *path) {
     char *p = strcmp(path_ext(path), "") ? xstrdup(path) : xprintf("%s.hxuml", path);
     save_to(a, p);
     free(p);
+}
+/* saved as, while something waits on it (app_then) */
+static void saved_then(app *a, const char *path) {
+    void (*go)(app *) = then_go;
+    then_go = NULL;
+    saved_as(a, path);
+    if (!app_modified(a) && go) go(a);
 }
 void cmd_save_as(app *a, intptr_t arg) { (void)arg; ask_path(a, 1, "Save the diagram as", a->file ? a->file : "diagram.hxuml", ".hxuml", saved_as); }
 void cmd_save(app *a, intptr_t arg) { if (a->file) save_to(a, a->file); else cmd_save_as(a, arg); }
@@ -399,10 +424,8 @@ void cmd_export(app *a, intptr_t png) {
     free(name);
 }
 
-void cmd_reload(app *a, intptr_t arg) {
-    (void)arg;
+static void reload_now(app *a) {
     if (!a->file) return;
-    if (!app_discard_ok(a, 3)) return;
     char *text = read_file(a->file, NULL);
     if (!text) { app_status(a, 1, "can't read %s", a->file); return; }
     int problems = load_file_text(a, text, 1);
@@ -411,7 +434,10 @@ void cmd_reload(app *a, intptr_t arg) {
     if (!problems) app_status(a, 0, "reloaded %s", path_base(a->file));
 }
 
-void cmd_quit(app *a, intptr_t arg) { (void)arg; if (app_discard_ok(a, 4)) hxu_quit(a->ui, 0); }
+void cmd_reload(app *a, intptr_t arg) { (void)arg; if (a->file) app_then(a, "reading it again from the file", reload_now); }
+
+static void quit_now(app *a) { hxu_quit(a->ui, 0); }
+void cmd_quit(app *a, intptr_t arg) { (void)arg; app_then(a, "quitting", quit_now); }
 
 void cmd_undo(app *a, intptr_t arg) {
     (void)arg;
@@ -689,8 +715,10 @@ static int root_on(hxu_surface *s, hxu_event *e) {
     app *a = hxu_user(s);
     if (tutorial_event(a, e)) return 1;
     switch (e->type) {
-    case HXU_EV_CLOSE:
-        return !app_discard_ok(a, 4);
+    case HXU_EV_CLOSE:                                  /* 1 keeps the window open: asked first */
+        if (!app_modified(a)) return 0;
+        app_then(a, "closing", quit_now);
+        return 1;
     case HXU_EV_WAKE: {
         uint64_t now = hxu_time_us(a->ui);
         if (now >= a->next_poll) { poll_file(a); a->next_poll = now + 1000000; }
@@ -755,6 +783,7 @@ int app_main(const char *path, const char *shot, const char *replay, const char 
     sheets_build(a);
     canvas_build(a);
     editor_build(a);
+    dialog_build(a);
     layout(a);
     hxu_raise(a->scrim);
     tutorial_build(a);                                   /* the caption, over everything */
@@ -814,6 +843,7 @@ int app_main(const char *path, const char *shot, const char *replay, const char 
 
     tutorials_free(a);
     sheets_free(a);
+    dialog_free(a);
     hxu_path_free(a->path);
     for (int k = 0; k < 3; k++) if (a->font[k]) hxu_font_free(a->font[k]);
     hxu_close(a->ui);
